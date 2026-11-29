@@ -1,28 +1,90 @@
-# Data Platform
+# Alternative Data Platform for Energy Market Research
 
-A reusable Python ingestion platform with Airflow, dbt, Docker, and Postgres.
+A point-in-time data platform for quantitative energy research, deployed on
+Google Cloud. Automated pipelines collect electricity grid data and weather
+forecasts and preserve captured revisions. Researchers can query the versions
+collected by a historical cutoff and reproduce their inputs even after
+providers revise the data.
 
-**Live dashboard:** [dataplatform.chuanbinphoe.site](https://dataplatform.chuanbinphoe.site/)
+The platform follows data engineering best practices, including transactional
+loads that are safe to retry, dbt data quality checks, PostgreSQL integration
+tests, and automated backups with tested restores.
+
+![Point-in-time](https://img.shields.io/badge/Point--in--time-1D4ED8?style=for-the-badge)
+![Vintage-aware](https://img.shields.io/badge/Vintage--aware-0F766E?style=for-the-badge)
+![Extensible](https://img.shields.io/badge/Extensible-334155?style=for-the-badge)
+![Production-grade](https://img.shields.io/badge/Production--grade-334155?style=for-the-badge)
+![Research-driven](https://img.shields.io/badge/Research--driven-334155?style=for-the-badge)
+
+[**Open the live data explorer ↗** · https://dataplatform.chuanbinphoe.site/](https://dataplatform.chuanbinphoe.site/)
+
+<a href="https://dataplatform.chuanbinphoe.site/">
+  <img src="docs/screenshots/live-data-explorer.png" width="520" alt="Open the live explorer showing the Gold electricity demand history view">
+</a>
 
 ## Contents
 
-- [Data sources](#data-sources)
-- [Tech stack](#tech-stack)
-- [Local setup](#local-setup)
+- [Key Features](#key-features)
 - [Architecture](#architecture)
-- [Usage](#usage)
-- [CI/CD](#cicd)
+  - [Tech stack](#tech-stack)
+  - [Production topology, Docker networks, and storage](#production-topology-docker-networks-and-storage)
+- [Point-in-time reconstruction and vintage tracking](#point-in-time-reconstruction-and-vintage-tracking)
+- [Data sources](#data-sources)
+- [Engineering decisions](#engineering-decisions)
+- [Local setup](#local-setup)
 - [Development setup and tests](#development-setup-and-tests)
-- [Connect to deployed services](#connect-to-deployed-services)
+- [Deployment](#deployment)
+  - [CI/CD](#cicd)
+  - [Private Service Access](#private-service-access)
+- [Backups and Recovery](#backups-and-recovery)
+- [Research roadmap](#research-roadmap)
+- [Reference guides](#reference-guides)
 
-## Data sources
+## Key Features
 
-| Source | Data | Airflow DAG | Schedule |
-| --- | --- | --- | --- |
-| [EIA-930 electricity](docs/data/eia930.md) | Demand, forecasts, generation, and interchange | `eia930_ingestion` | Every 15 minutes |
-| [NWS weather](docs/data/weather.md) | Station observations and hourly forecasts | `nws_ingestion` | Every 15 minutes |
+| Feature | What it does |
+| --- | --- |
+| **Point-in-Time&nbsp;Data&nbsp;Access** | Query collected versions as of a cutoff to avoid look-ahead bias from later revisions. |
+| **Change-Aware&nbsp;Vintage&nbsp;Tracking** | Store changes only, including A → B → A reversions. |
+| **Extensible&nbsp;Ingestion&nbsp;Framework** | Reuse download and load code across providers. Each source defines its API handling and field mappings. |
+| **Reliable&nbsp;Data&nbsp;Ingestion** | Run scheduled, transactional, idempotent loads with incremental updates and source-specific backfills. |
+| **Research-Ready&nbsp;Data&nbsp;Models** | PostgreSQL and dbt organize typed electricity and weather data across Bronze, Silver, and Gold. |
+| **Production-Grade&nbsp;Infrastructure** | CI/CD, PostgreSQL integration tests, and tested recovery support a private Google Cloud deployment with isolated networks and automated backups. |
+| **Interactive&nbsp;Data&nbsp;Explorer** | Browse, filter, and sort all three warehouse layers through a live, read-only interface. |
 
-## Tech stack
+## Architecture
+
+```mermaid
+flowchart LR
+    eia["EIA-930 electricity"]
+    nws["NWS weather"]
+    subgraph gcp["GCP private VM · Docker Compose"]
+        clients["Python source clients"]
+        airflow["Airflow · 15-minute schedules"] -. orchestrates .-> clients
+        airflow -. runs validation / builds .-> dbt["dbt"]
+        clients --> ingest["Shared downloader + transactional ingestor"]
+        ingest --> bronze[("Postgres · Bronze revisions")]
+        bronze --> silver["Silver · typed views"]
+        silver --> gold["Gold · history views"]
+        dbt -. defines / tests .-> silver
+        dbt -. defines / tests .-> gold
+        bronze --> explorer["FastAPI · read-only explorer"]
+        silver --> explorer
+        gold --> explorer
+    end
+    eia --> clients
+    nws --> clients
+    explorer --> edge["Cloudflare · Public HTTPS"]
+    edge --> visitor["Visitors"]
+```
+
+Bronze stores source revisions. Silver normalizes types and units, and Gold
+exposes version history for as-of queries. Both are views over committed records.
+
+Cloudflare Tunnel serves the public explorer. Administrators reach Airflow and
+PostgreSQL through Google Cloud Identity-Aware Proxy (IAP).
+
+### Tech stack
 
 ![Python](https://img.shields.io/badge/Python-3776AB?style=flat-square&logo=python&logoColor=white)
 ![Apache Airflow](https://img.shields.io/badge/Apache_Airflow-017CEE?style=flat-square&logo=apacheairflow&logoColor=white)
@@ -34,17 +96,15 @@ A reusable Python ingestion platform with Airflow, dbt, Docker, and Postgres.
 ![Cloudflare Tunnel](https://img.shields.io/badge/Cloudflare_Tunnel-F38020?style=flat-square&logo=cloudflare&logoColor=white)
 ![Google Cloud](https://img.shields.io/badge/Google_Cloud-4285F4?style=flat-square&logo=googlecloud&logoColor=white)
 
-| Technology | Role |
+| Role | Tools |
 | --- | --- |
-| Python, HTTPX, psycopg | Reusable API downloads and changed-only vintage ingestion |
-| Airflow LocalExecutor | Scheduling, Python tasks, and dbt subprocesses |
-| dbt | Tested Silver and Gold views |
-| PostgreSQL 17 | Warehouse and separate Airflow metadata database |
-| FastAPI + Tabulator | Read-only data explorer; refreshes every 60 seconds |
-| Cloudflare Tunnel | Production HTTPS access without a public VM IP |
-| Docker Compose | Services, networks, initialization, and persistent storage |
+| Collect and load data | Python, HTTPX, psycopg |
+| Schedule and transform | Apache Airflow with LocalExecutor, dbt |
+| Store records and revision history | PostgreSQL 17 |
+| Serve the public explorer | FastAPI, Tabulator, Cloudflare Tunnel |
+| Build, test, and deploy | Docker Compose, GitHub Actions, Google Cloud |
 
-### How services connect
+### Production topology, Docker networks, and storage
 
 ```mermaid
 flowchart TB
@@ -103,16 +163,11 @@ flowchart TB
     style database fill:#1e293b,stroke:#16a34a,color:#f8fafc
 ```
 
-The diagram shows production access. Locally, open the dashboard at `localhost:8080`
-and Airflow at `localhost:8000`.
+Airflow uses LocalExecutor. The optional `dbt` service reuses the Airflow image
+and exits after each manual command.
 
 <details>
-<summary>Docker details</summary>
-
-No separate Airflow worker is needed. The optional `dbt` container reuses the
-Airflow image for manual commands and exits afterward.
-
-### Networks and ports
+<summary>Networks and ports</summary>
 
 | Network | Members | Purpose |
 | --- | --- | --- |
@@ -121,9 +176,9 @@ Airflow image for manual commands and exits afterward.
 | `warehouse` | Dashboard, Postgres | Internal read-only database connection |
 | `pipeline` | Airflow, dbt, database initialization, Postgres | Warehouse writes, metadata, and outbound source API calls |
 
-Production dashboard containers have no internet route and share no network with
-Airflow. The connector has no direct database connection. Containers use service
-names such as `dashboard:8080` and `postgres:5432`.
+In production, the dashboard uses `warehouse` and `tunnel`, both internal
+networks. Airflow uses `pipeline`. Cloudflared reaches the dashboard through
+`tunnel`. Containers connect by service name, such as `dashboard:8080`.
 
 | Host endpoint | Local | Production |
 | --- | --- | --- |
@@ -131,136 +186,48 @@ names such as `dashboard:8080` and `postgres:5432`.
 | `127.0.0.1:8000` | Airflow | Airflow through an IAP SSH tunnel |
 | `127.0.0.1:5000` | Postgres | Postgres through an IAP SSH tunnel |
 
-### Images, startup, and storage
+</details>
 
-Two custom images contain Airflow/dbt and the dashboard. Postgres and cloudflared
-use pinned official images. Local development mounts `src/`, `dags/`, and `dbt/`;
-production uses files baked into images. Compose passes only the configured
-variables to each service; `.env` is never baked into an image.
+<details>
+<summary>Images, startup, and storage</summary>
 
-One Postgres container hosts the warehouse and a separate Airflow metadata database.
-Postgres starts first. `database-init` prepares accounts and viewer grants;
-`airflow-init` prepares Airflow metadata and the UI account. Both initializers exit.
-The dashboard, Airflow services, and production tunnel then start.
+Custom images package Airflow/dbt and the dashboard. PostgreSQL and cloudflared
+use pinned official images. Local Compose mounts `src/`, `dags/`, and `dbt/`.
+Production images include those files and receive configuration at runtime.
+
+One PostgreSQL service hosts the warehouse and a separate Airflow metadata
+database. `database-init` sets up roles and viewer grants. `airflow-init` sets up
+metadata and the UI account. Both exit before the application services start.
 
 | Named volume | Container path | Persists |
 | --- | --- | --- |
 | `warehouse_pgdata` | `/var/lib/postgresql/data` | Warehouse and Airflow databases |
 | `airflow_logs` | `/opt/airflow/logs` | Task logs |
 
-Volumes survive container recreation and `docker compose down`; `down -v` deletes
-them.
-
-Production supports [daily backups and recovery](docs/backups.md), retaining the
-latest seven full backups in a private GCS bucket.
+Volumes survive container recreation and `docker compose down`. `down -v`
+deletes them.
 
 </details>
 
-## Local setup
+## Point-in-time reconstruction and vintage tracking
 
-Requires Docker Compose. Run commands from the project directory.
+**Illustrative example.** One demand hour and balancing authority, with three
+collected versions (**A → B → A**).
 
-```sh
-cp .env.example .env
-```
+| Collected at (UTC) | Stored demand (MWh) | As-of cutoff (UTC) | Returned demand (MWh) |
+| --- | ---: | --- | ---: |
+| 09:00 | 1,000 | 09:30 | 1,000 |
+| 10:00 | 1,040 | 10:30 | 1,040 |
+| 11:00 | 1,000 | 11:30 | 1,000 |
 
-Set `POSTGRES_PASSWORD`, `WAREHOUSE_PASSWORD`, `AIRFLOW_DB_PASSWORD`, a separate random `VIEWER_PASSWORD`,
-`AIRFLOW_ADMIN_PASSWORD`, and a random `AIRFLOW_JWT_SECRET`.
-Configure source credentials as described in the [data source guides](#data-sources).
+The ingestor compares against the latest version, so the return to 1,000 is
+stored. Identical follow-up polls add nothing.
 
-```sh
-chmod 600 .env
-docker compose up -d --build --wait
-```
+`period` marks the observation or forecast target. The Gold views use
+`observed_at` (collection time) for inclusive `known_from` and exclusive
+`known_until`. They also retain `inserted_at` and `ingestion_run_id` for provenance.
 
-- **Airflow:** <http://localhost:8000>; use the admin credentials in `.env`.
-- **Postgres:** `127.0.0.1:5000`, database `warehouse`; credentials are in `.env`.
-- **Data explorer:** <http://localhost:8080>; read-only Bronze, Silver, and Gold tables and views.
-- Enable the desired ingestion DAGs listed under [data sources](#data-sources). Progress and errors appear in task logs.
-
-Ports and schemas are configured in `.env`.
-Changing `.env` does not update existing database or Airflow account passwords.
-
-After successful ingestion, you can also run dbt manually:
-
-```sh
-docker compose run --rm dbt debug
-docker compose run --rm dbt build
-```
-
-## Architecture
-
-### Reusable platform
-
-| Component | Purpose |
-| --- | --- |
-| `src/data_platform/downloader.py` | HTTP retries, exponential backoff, and jitter |
-| `src/data_platform/ingestor.py` | Atomic Postgres loads and changed-only vintage history |
-| `compose.yaml` / `Dockerfile.airflow` | Shared infrastructure and separate Airflow/dbt Python environments |
-| `docker/airflow_init.py` / `dbt/profiles.yml` | Airflow initialization and dbt warehouse connection |
-| `src/data_platform/dashboard/` / `Dockerfile.dashboard` | Reusable, read-only data explorer and viewer provisioning |
-
-### Pipeline flow
-
-Each dataset follows **Bronze → Silver → Gold**. Source clients use the shared
-downloader and ingestor; dbt validates the source and builds typed Silver views,
-then downstream Gold history views.
-
-```mermaid
-flowchart LR
-    api["Source API"] --> download["Downloader"]
-    download --> client["Source client"]
-    client --> ingest["PostgresIngestor"]
-    ingest --> bronze["Bronze · source records"]
-    bronze --> silver["Silver · typed views"]
-    silver --> gold["Gold · history views"]
-```
-
-Each DAG permits one active run, with independent dataset branches. A downstream
-task runs only after its upstream task succeeds. Gold does not rebuild Silver.
-
-Unchanged polls add no rows; A → B → A retains all three versions. Silver and Gold
-are views, so committed source changes are visible immediately; dbt builds
-validate data and update view definitions.
-
-### Adding a data source
-
-All sources use the same platform structure:
-
-| Layer | Responsibility |
-| --- | --- |
-| `sources/<name>.py` | Declare datasets and tables, prepare source schemas, and fetch/map records |
-| `sources.prepare_sources()` | Initialize every registered source before dbt builds |
-| `ingestor.py` | Create common revision columns/indexes and append changed records transactionally |
-| `orchestration.py` | Create dbt tasks with consistent logging and isolated output directories |
-| `dags/<name>_ingestion.py` | Set source parameters and connect Bronze → Silver → Gold |
-| `dbt/models/staging/<name>/` | Type and validate source fields; Gold views expose revision history |
-
-Clients expose `iter_records()`, `ingest()`, and `close()`, and support `with`.
-Both accept an injected downloader and ingestor. Authentication, pagination,
-source fields, and collection windows belong in the source client. Each source
-declares `DATASETS` and implements `source_table_sql(schema, dataset)` for table
-setup. Register new sources in `sources.prepare_sources()`; database initialization
-needs no source-specific imports.
-
-The shared downloader sets the platform User-Agent for all sources. Clients add
-API-specific headers, such as NWS's response format and forecast feature flags.
-
-Airflow supplies run IDs containing the DAG, run, and attempt. Unchanged retries
-add no rows; a later attempt can preserve newly corrected values without colliding
-with records committed by an earlier attempt.
-
-## Usage
-
-Use the read-only explorer to browse Bronze, Silver, and Gold. The
-[data source guides](#data-sources) list tables, views, units, and query examples.
-
-Gold history views retain revisions with `observed_at`, `inserted_at`, and
-`ingestion_run_id`. For point-in-time queries, `known_from` is inclusive and
-`known_until` is exclusive. These intervals use our collection time rather than
-the source's publication or measurement time.
-
-For example, retrieve electricity demand versions known at a UTC cutoff:
+Query electricity demand as of a UTC cutoff using the default `gold` schema.
 
 ```sql
 SELECT period, respondent, value, value_units
@@ -270,74 +237,155 @@ WHERE known_from <= TIMESTAMPTZ '2026-11-24 00:00:00+00'
        OR known_until IS NULL);
 ```
 
-`WHERE known_until IS NULL` selects the latest stored revision for each observation;
-missing values remain null. The dashboard shows all revisions by default.
+`known_until IS NULL` selects the current version, including missing values.
+The explorer shows all revisions by default. A backfill enters the history at
+collection time. Provider publication and database commit are separate events.
 
-## CI/CD
+## Data sources
 
-[GitHub Actions](.github/workflows/deploy.yml) automates testing and deployment:
+| Provider | Collected data | Airflow DAG |
+| --- | --- | --- |
+| [EIA-930 electricity](docs/data/eia930.md) | Hourly demand, demand forecasts, net generation, generation by fuel, and total interchange. Supports respondent filters and historical loads. | `eia930_ingestion` |
+| [National Weather Service](docs/data/weather.md) | Station observations and hourly forecasts from five New York airport locations. | `nws_ingestion` |
 
-| Trigger | Action |
+History keys pair a time period with identifiers such as respondent, metric, or
+station. Weather stations provide local samples. Freshness depends on provider updates.
+
+## Engineering decisions
+
+| Decision | How it works | Evidence |
+| --- | --- | --- |
+| Share ingestion code | Clients handle provider authentication, pagination, and mapping. Shared code handles backoff, loading, and dbt tasks. | [Downloader](src/data_platform/downloader.py) · [Ingestor](src/data_platform/ingestor.py) |
+| Protect writes | Setup and inserts roll back together. Per-table advisory locks serialize competing loads. | [Rollback tests](tests/test_ingestor.py) · [Concurrency tests](tests/test_download_eia930.py) |
+| Isolate pipeline branches | Each dataset gets a Bronze → Silver → Gold chain. DAGs use bounded retries, task timeouts, and one active run. | [EIA DAG](dags/eia930_ingestion.py) |
+| Validate warehouse data | dbt checks parsing, fuel codes, and unique revision and current rows. Integration tests exercise as-of queries, rollback, and viewer grants in PostgreSQL. | [dbt integration tests](tests/test_dbt.py) |
+| Bound public access | A viewer role, parameterized filters, timeouts, and request and page limits constrain queries. Docker networks isolate the tunnel from Airflow and Postgres. | [Production config](compose.production.yaml) · [API security tests](tests/test_dashboard_security.py) |
+
+![Airflow DAG showing independent EIA-930 ingestion and dbt branches](docs/screenshots/airflow-dag.png)
+
+*EIA-930 runs region and fuel data in independent branches.*
+
+<details>
+<summary>Add a new data source</summary>
+
+1. **Define and load the source.** Add a module in `src/data_platform/sources/`.
+   Set the Bronze table and observation keys in `DATASETS`, and define its schema
+   in `source_table_sql()`. Map fetched rows and include their `observed_at`
+   collection timestamp. The loader returns the number of versions inserted.
+   [EIA-930 source client](src/data_platform/sources/eia930.py)
+
+   ```python
+   settings = DATASETS[dataset]
+   count = loader.ingest(
+       rows,
+       schema=schema,
+       table=settings["table"],
+       key_columns=settings["key_columns"],
+       ingestion_run_id=run_id,
+       setup_sql=source_table_sql(schema, dataset),
+   )
+   ```
+
+2. **Register the source.** Add it to `prepare_sources()` to create Bronze
+   tables before dbt runs. [Source registry](src/data_platform/sources/__init__.py)
+3. **Add dbt models.** Declare Bronze tables in `sources.yml`, then add Silver
+   validation and Gold history views.
+   [EIA staging models](dbt/models/staging/eia930) · [Demand history model](dbt/models/marts/electricity_demand_hourly_history.sql)
+4. **Schedule and verify the pipeline.** Add an Airflow DAG that runs ingestion,
+   then Silver and Gold builds. Replay identical data to verify zero new revisions.
+   Add the DAG to `dag_ids` in `docker/deploy.sh` for production pause and resume.
+
+</details>
+
+## Local setup
+
+Use Docker Compose to run the platform and collect data. Run these commands
+from the repository root.
+
+1. **Configure `.env`.** If you already have one, edit it in place. For a
+   fresh checkout, copy the template:
+
+   ```sh
+   cp .env.example .env
+   chmod 600 .env
+   ```
+
+   Fill in the five password fields and `AIRFLOW_JWT_SECRET`. Run
+   `openssl rand -hex 32` once for each value to generate them individually.
+   Set `EIA_API_KEY` for electricity data. NWS works without an API key.
+   [Provider setup](#data-sources)
+
+2. **Start the services.**
+
+   ```sh
+   docker compose up -d --build --wait
+   ```
+
+3. **Collect your first data.** Open [Airflow](http://localhost:8000) and sign in
+   with `AIRFLOW_ADMIN_USERNAME` and `AIRFLOW_ADMIN_PASSWORD` from `.env`.
+   Enable and trigger `nws_ingestion`. Enable and trigger `eia930_ingestion`
+   if you set an EIA key.
+4. **Explore the results.** After the DAG run succeeds, open the [data explorer](http://localhost:8080)
+   and select a Gold history view. The Airflow task logs show what happened
+   during the run.
+
+<details>
+<summary>Local ports, troubleshooting, and manual dbt commands</summary>
+
+| Service | Default local access |
 | --- | --- |
-| Pull request targeting `master` | Run tests against disposable Postgres and check deployment script syntax |
-| Push or merge to `master` | Run tests, build images, and deploy if checks pass |
-| Manual run on `master` | Run the same test and deployment workflow |
+| Airflow | `localhost:8000` |
+| PostgreSQL | `127.0.0.1:5000`, database `warehouse`, credentials from `.env` |
+| Data explorer | `localhost:8080` |
 
-```mermaid
-flowchart LR
-    change["Push / merge to master"] --> tests["Test Python + database<br/>Check shell syntax"]
-    tests --> build["Build Airflow/dbt image<br/>Test DAGs · build dashboard image"]
-    build --> registry["Artifact Registry<br/>Images pinned by digest"]
-    registry --> deploy["Private GCP VM<br/>Transfer release through IAP"]
-    deploy --> prepare["Pause ingestion · drain tasks<br/>Stop Airflow · back up databases"]
-    prepare --> restart["Initialize · start services<br/>Check health · restore scheduling"]
-    classDef default fill:#dbeafe,stroke:#3b82f6,color:#1e3a8a
+Use `docker compose ps` to check service status and
+`docker compose logs --tail=50` to see startup errors. Ports and schemas are
+configurable in `.env`. Existing account passwords are managed in PostgreSQL
+and Airflow.
+
+The DAGs run dbt automatically. To check the connection or rebuild the views
+after ingestion, run:
+
+```sh
+docker compose run --rm dbt debug
+docker compose run --rm dbt build
 ```
 
-Actions authenticates to GCP through Workload Identity Federation; application
-secrets remain on the VM. Deployments run one at a time and preserve database
-volumes and each ingestion DAG's paused state.
-
-For Postgres backups, CI/CD also:
-
-- Tests backup and restore in a disposable Postgres database.
-- Copies the backup and restore scripts to the VM.
-- Installs `jq` if missing and checks bucket access before changing services.
-- Installs and enables the daily backup timer after application health checks pass.
-
-Create the bucket and grant the VM access once using the GCP setup script. See the
-[backup guide](docs/backups.md) for setup and recovery commands.
-
-Service replacement causes brief downtime. Failed deployments retain backups and
-previous release files; rollback is manual. View progress and errors in the
-repository's **Actions** tab. See the [deployment guide](docs/deployment.md) for
-recovery commands.
+</details>
 
 ## Development setup and tests
 
-Install [uv](https://docs.astral.sh/uv/) and sync the local environment:
+Install [uv](https://docs.astral.sh/uv/) and run these commands from the
+repository root. Start here when changing Python code.
 
 ```sh
-uv sync --locked --extra dev --extra dashboard --group dbt --python 3.12
-uv run --no-sync pytest -m 'not integration'
+uv sync --locked --extra dev --extra dashboard --no-default-groups --python 3.12
+uv run --no-sync pytest -m 'not integration and not backup_docker'
 ```
 
-Rebuild containers after changing dependencies or the Dockerfile. Generated dbt artifacts stay under `/tmp/dbt`
-in containers; local `dbt/target/` and `dbt/logs/` are Git-ignored and safe to delete.
+This runs the fast suite. Docker Compose checks run when Docker is available.
+Use the optional checks below for database, dbt, and Airflow changes.
 
 <details>
 <summary>Database and dbt integration tests</summary>
 
-Use a disposable Postgres instance. The
-application database deliberately rejects the temporary accounts used by tests.
+Install dbt and start a disposable PostgreSQL container separate from the
+platform database:
 
 ```sh
+uv sync --locked --extra dev --extra dashboard --group dbt --python 3.12
 docker run --rm -d --name data-platform-tests \
   -e POSTGRES_DB=warehouse -e POSTGRES_USER=test_admin \
   -e POSTGRES_PASSWORD=test-only-password -p 127.0.0.1:55432:5432 postgres:17
-until docker exec data-platform-tests pg_isready -U test_admin -d warehouse; do sleep 1; done
+```
+
+Once `docker exec data-platform-tests pg_isready -h 127.0.0.1 -U test_admin -d warehouse`
+reports that PostgreSQL is accepting connections, run the tests and stop the
+container:
+
+```sh
 TEST_DATABASE_URL='postgresql://test_admin:test-only-password@127.0.0.1:55432/warehouse' \
-  .venv/bin/pytest -m integration
+  uv run --no-sync pytest -m integration
 docker stop data-platform-tests
 ```
 
@@ -346,7 +394,7 @@ docker stop data-platform-tests
 <details>
 <summary>Airflow DAG tests</summary>
 
-Run inside the built image.
+Run after the local setup has built the Airflow image.
 
 ```sh
 docker compose run --rm --no-deps \
@@ -358,10 +406,98 @@ docker compose run --rm --no-deps \
 
 </details>
 
-## Connect to deployed services
+Rebuild the images after dependency or Dockerfile changes with
+`docker compose up -d --build --wait`. Container dbt artifacts live under
+`/tmp/dbt`. Git ignores local `dbt/target/` and `dbt/logs/`.
 
-Connect to deployed Airflow and Postgres through IAP SSH. Run on your laptop
-with [gcloud CLI](https://cloud.google.com/sdk/docs/install):
+## Deployment
+
+### CI/CD
+
+| Trigger | Jobs |
+| --- | --- |
+| Pull request targeting `master` or manual run from another ref | Test |
+| Push to `master`, including merges, or manual run from `master` | Test → Deploy if tests pass |
+
+#### Test
+
+The Test job runs on the GitHub Actions runner. Its database integration tests
+connect to a disposable PostgreSQL 17 service container.
+[Test job configuration](.github/workflows/deploy.yml#L14)
+
+```mermaid
+flowchart LR
+    setup["1. Set up the runner<br/>Check out code and install<br/>locked Python 3.12 dependencies with uv"]
+    pytest["2. Run the pytest suite<br/>Check Docker Compose first"]
+    syntax["3. Check shell syntax<br/>bash -n on docker scripts"]
+    restore["4. Verify backup and restore<br/>Dump, restore, and verify data"]
+    setup --> pytest --> syntax --> restore
+```
+
+**Step 2 coverage**
+
+| Category | What CI checks |
+| --- | --- |
+| HTTP and source clients | Retries, backoff, configuration, pagination, timestamp handling, and invalid responses for EIA-930 and NWS |
+| Ingestion unit and integration tests | CLI configuration, schema creation, transactional rollback, retry idempotency, concurrent loads, and revision history |
+| dbt integration | Silver and Gold builds, source validation, types and units, and point-in-time revision queries |
+| Explorer and API security | Browsing, filtering, pagination, numeric precision, read-only grants, rate limits, request bounds, and trusted proxy headers |
+| Docker Compose configuration | Network isolation, local port bindings, baked images, volume overrides, and health probes |
+| Backup, recovery, and deploy scripts | With mocked services, check retention, failure handling, volume swap and undo, and deployment safeguards |
+
+[Browse the test suite](tests)
+
+Step 4 runs a separate pytest command for the real PostgreSQL backup round trip.
+It uses its own Docker containers, restores into a fresh volume, and mocks
+cloud storage. [Restore test](tests/test_backup.py#L382)
+
+#### Deploy
+
+GitHub Actions uses Workload Identity Federation to publish images to Google
+Cloud Artifact Registry. It sends a separate release bundle through IAP with
+Compose files, scripts, and image digests. The VM uses those digests to pull
+the images directly from Artifact Registry. Application secrets stay on the VM.
+
+```mermaid
+flowchart LR
+    subgraph actions["GitHub Actions"]
+        images["Build Airflow/dbt image<br/>Test DAGs in the published image<br/>Build dashboard image"]
+    end
+    registry[("Google Cloud<br/>Artifact Registry")]
+    subgraph vm["Private GCP VM"]
+        prepare["Check GCS access<br/>Pull images"]
+        drain["Pause ingestion<br/>Drain tasks and stop Airflow"]
+        backup["Back up PostgreSQL<br/>Initialize roles and metadata<br/>Run dbt build"]
+        check["Start services<br/>Check tunnel, public health,<br/>and DAG discovery"]
+        activate["Restore scheduling<br/>Update release pointers<br/>Enable backup timer"]
+        prepare --> drain --> backup --> check --> activate
+    end
+    images -->|"Release bundle via IAP"| prepare
+    images -. Push images .-> registry
+    registry -. Image layers .-> prepare
+```
+
+The VM lock serializes releases. Service replacement can briefly interrupt
+access. New ingestion DAGs start enabled, and existing DAGs keep their previous
+pause state.
+
+The DAG tests run inside the exact Airflow/dbt image published in this job.
+The dashboard gets a public health check on the VM. Its API test suite runs
+in Test step 2. [Deploy job](.github/workflows/deploy.yml#L50)
+
+### Private Service Access
+
+An IAP SSH tunnel forwards these ports to your laptop.
+
+| Service | Laptop endpoint | Credentials from the VM's `.env` |
+| --- | --- | --- |
+| Airflow | <http://localhost:8888> | `AIRFLOW_ADMIN_USERNAME` / `AIRFLOW_ADMIN_PASSWORD` |
+| PostgreSQL | `127.0.0.1:5433`, database `warehouse` | `VIEWER_USER` / `VIEWER_PASSWORD` (read-only) |
+
+<details>
+<summary>IAP tunnel and psql commands</summary>
+
+Open the tunnel using the [gcloud CLI](https://cloud.google.com/sdk/docs/install).
 
 ```sh
 gcloud auth login
@@ -375,19 +511,49 @@ gcloud compute ssh data-platform \
   -L 127.0.0.1:5433:127.0.0.1:5000
 ```
 
-| Service | Local connection | Credentials from the VM's `.env` |
-| --- | --- | --- |
-| Airflow | <http://localhost:8888> | `AIRFLOW_ADMIN_USERNAME` / `AIRFLOW_ADMIN_PASSWORD` |
-| Postgres | `127.0.0.1:5433`, database `warehouse` | `VIEWER_USER` / `VIEWER_PASSWORD` (read-only) |
-
-`-N` keeps the tunnel open without starting a remote shell. Leave this terminal
-running while using the services. Press **Ctrl+C** to stop the tunnel and release
-the ports; closing the browser does not stop it. Rerun the command to reconnect.
-
-With `psql` installed, connect from another laptop terminal:
+`-N` opens the tunnel without a remote shell. Keep it running while using the
+services and press **Ctrl+C** to close it. Run `psql` in a second terminal.
 
 ```sh
 psql -h 127.0.0.1 -p 5433 -U warehouse_viewer -d warehouse -W
 ```
 
 Replace `warehouse_viewer` if you changed `VIEWER_USER`.
+
+</details>
+
+## Backups and Recovery
+
+Private Google Cloud Storage retains the **7 most recent successful PostgreSQL
+backups**, counting scheduled and manual runs together. Once all seven slots are
+full, the next successful backup replaces the oldest.
+
+| Scenario | What happens |
+| --- | --- |
+| Before a release | Store the PostgreSQL dump locally in `/opt/data-platform/backups`. |
+| Daily backup | Write a full PostgreSQL dump to Google Cloud Storage at 3 a.m. New York time. |
+| Release failure | Keep the volumes and previous release files for manual rollback. |
+| Database recovery | Restore into a fresh volume, swap and verify, then undo the swap or finalize it. Review Airflow task state before resuming ingestion. |
+
+## Research roadmap
+
+The planned study asks whether grid fundamentals and weather forecasts improve
+predictions of NYC's hourly real-time minus day-ahead electricity price spread
+one hour before delivery.
+
+1. Ingest NYISO day-ahead and integrated hourly real-time zonal prices.
+2. Build a research mart with source versions and feature availability cutoffs.
+3. Compare market-only baselines with grid and weather features using distinct
+   backfilled and point-in-time samples.
+4. Publish an analytical overview, revision history, and domain quality checks.
+5. Simulate hypothetical spread exposure with held-out predictions and stated assumptions.
+
+Benchmark changed-only storage against full snapshots using the same poll
+window. Report rows, disk size, ingestion throughput, p50/p95 as-of query
+latency, coverage dates, and scheduled-run success rate.
+
+## Reference guides
+
+- [Platform guide](docs/platform-guide.md) for the standalone technical reference.
+- [GCP deployment](docs/deployment.md) for setup and rollback.
+- [Backups and recovery](docs/backups.md) for retention, restore, and volume swaps.
