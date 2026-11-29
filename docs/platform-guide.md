@@ -224,8 +224,11 @@ Each DAG permits one active run, with independent dataset branches. A downstream
 task runs only after its upstream task succeeds. Gold does not rebuild Silver.
 
 Unchanged polls add no rows; A → B → A retains all three versions. Silver and Gold
-are views, so committed source changes are visible immediately; dbt builds
-validate data and update view definitions.
+are views, so committed source changes are visible immediately. dbt builds
+validate data and update views in place to preserve downstream views and grants.
+PostgreSQL requires existing view columns to keep their names, types, and order.
+Plan a migration for incompatible changes.
+[PostgreSQL view replacement](https://www.postgresql.org/docs/17/sql-createview.html)
 
 ### Adding a data source
 

@@ -70,5 +70,5 @@ with DAG(
             op_kwargs={"dataset": dataset},
         )
         silver = dbt_build(f"silver_{name}", select=f"+{model}")
-        gold = dbt_build(f"gold_{name}", select=f"{model}+", exclude=model)
+        gold = dbt_build(f"gold_{name}", select=f"{model}+", exclude=f"{model} tag:research")
         bronze >> silver >> gold

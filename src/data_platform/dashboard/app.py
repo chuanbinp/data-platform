@@ -332,7 +332,8 @@ def rows(
             "SELECT t.* FROM {} AS t{} ORDER BY {} LIMIT %s OFFSET %s"
         ).format(sql.Identifier(schema, table), where, order)
         values.extend((page_size + 1, (page - 1) * page_size))
-        records = connection.execute(query, values).fetchall()
+        # The view's column order can change while this connection stays open.
+        records = connection.execute(query, values, prepare=False).fetchall()
     return JSONResponse(
         {
             "rows": encode(records[:page_size]),

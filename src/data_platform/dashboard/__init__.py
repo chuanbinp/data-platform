@@ -4,6 +4,11 @@ import os
 
 SOURCES = (
     {
+        "id": "research",
+        "label": "Research-ready",
+        "names": ("energy_research_features_hourly",),
+    },
+    {
         "id": "eia930",
         "label": "Electricity (EIA930)",
         "prefixes": ("eia930_", "electricity_", "generation_by_fuel_"),
@@ -17,7 +22,7 @@ SOURCES = (
 def relation_source(name):
     """Classify discovered relations without hiding unfamiliar datasets."""
     for source in SOURCES:
-        if name.startswith(source["prefixes"]):
+        if name in source.get("names", ()) or name.startswith(source.get("prefixes", ())):
             return source["id"]
     return "other"
 

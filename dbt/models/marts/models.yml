@@ -89,3 +89,16 @@ models:
             columns: [market, ptid, delivery_hour]
           config:
             where: "known_until is null"
+
+  - name: energy_research_features_hourly
+    description: >-
+      One row per NYC delivery hour with market, NYIS grid, and JFK weather inputs.
+      The decision cutoff is 30 minutes before delivery. Forecast comparisons use
+      earlier point-in-time snapshots, and evaluation labels use the latest NYISO prices.
+    columns:
+      - name: delivery_hour
+        data_tests: [unique, not_null]
+      - name: forecast_as_of
+        data_tests: [not_null]
+      - name: day_ahead_reference_at
+        data_tests: [not_null]
