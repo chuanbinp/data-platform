@@ -24,7 +24,7 @@ vars:
 
 models:
   data_platform:
-    +materialized: view
+    +materialized: view_in_place
     marts:
       +schema: "{{ env_var('DBT_GOLD_SCHEMA', 'gold') }}"
 

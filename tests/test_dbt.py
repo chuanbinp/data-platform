@@ -51,7 +51,7 @@ def warehouse(tmp_path):
         if select:
             args += ["--select", select]
         if exclude:
-            args += ["--exclude", exclude]
+            args += ["--exclude", *exclude.split()]
         return subprocess.run(
             args,
             env=env, capture_output=True, text=True, timeout=120,
@@ -138,7 +138,7 @@ def test_silver_and_gold_build_separately(warehouse, dataset, mart):
     assert result.returncode == 0, result.stdout + result.stderr
     with psycopg.connect(dsn) as connection:
         assert connection.execute("SELECT to_regclass(%s)", (relation,)).fetchone() == (None,)
-    result = run(select=f"{model}+", exclude=model)
+    result = run(select=f"{model}+", exclude=f"{model} tag:research")
     assert result.returncode == 0, result.stdout + result.stderr
     with psycopg.connect(dsn) as connection:
         assert connection.execute("SELECT to_regclass(%s) IS NOT NULL", (relation,)).fetchone() == (True,)
@@ -154,9 +154,9 @@ def test_each_build_validates_only_its_source(warehouse, column, value, dataset)
         connection.execute(sql.SQL("UPDATE {} SET {} = %s WHERE ingestion_run_id = 'run-0'").format(
             sql.Identifier(source, table), sql.Identifier(column),
         ), (value,))
-    result = run(select=f"+stg_{other}+")
+    result = run(select=f"+stg_{other}+", exclude="tag:research")
     assert result.returncode == 0, result.stdout + result.stderr
-    result = run(select=f"+stg_{table}+")
+    result = run(select=f"+stg_{table}+", exclude="tag:research")
     assert result.returncode != 0
     test_name = "region_valid_inputs" if dataset == "region-data" else "fuel_valid_inputs"
     assert test_name in result.stdout
@@ -338,7 +338,7 @@ def test_first_deployment_builds_empty_history_views(warehouse):
         names = connection.execute(
             "SELECT viewname FROM pg_views WHERE schemaname = %s", (f"{target}_gold",),
         ).fetchall()
-        assert len(names) == 8
+        assert len(names) == 9
         for (name,) in names:
             assert connection.execute(sql.SQL("SELECT count(*) FROM {}").format(
                 sql.Identifier(f"{target}_gold", name),
@@ -505,4 +505,320 @@ def test_nyiso_load_and_history_preserve_market_and_revisions(warehouse):
             order by market
         """).format(history), (correction_cutoff, correction_cutoff)).fetchall() == [
             ("day_ahead", Decimal("37.35")), ("real_time", Decimal("-0.51")),
+        ]
+
+
+def test_nyc_research_mart_keeps_cutoff_features_and_reports_price_gaps(warehouse):
+    dsn, source, target, run = warehouse
+    hour = datetime(2026, 11, 28, 13, tzinfo=timezone.utc)
+    cutoff = hour - timedelta(minutes=30)
+    before = cutoff - timedelta(minutes=15)
+    after = cutoff + timedelta(minutes=15)
+    reference = datetime(2026, 11, 27, 16, tzinfo=timezone.utc)
+
+    with psycopg.connect(dsn) as connection:
+        def insert(table, run_id, observed_at=before, inserted_at=before, **fields):
+            row = dict(fields, ingestion_run_id=run_id, observed_at=observed_at, inserted_at=inserted_at)
+            connection.execute(sql.SQL("insert into {} ({}) values ({})").format(
+                sql.Identifier(source, table),
+                sql.SQL(", ").join(map(sql.Identifier, row)),
+                sql.SQL(", ").join(sql.Placeholder() for _ in row),
+            ), tuple(row.values()))
+
+        def price(market, price, run_id, *, delivery_hour=hour, ptid=61761, **vintage):
+            insert(nyiso.table_name(market), run_id, delivery_hour=delivery_hour, ptid=ptid,
+                   zone_name="N.Y.C." if ptid == 61761 else "WEST",
+                   source_timestamp=delivery_hour.astimezone(nyiso.NEW_YORK).strftime("%m/%d/%Y %H:%M"),
+                   lbmp_usd_per_mwh=price, losses_usd_per_mwh=0, congestion_usd_per_mwh=0,
+                   **vintage)
+
+        price("day_ahead", 40, "da-at-cutoff", observed_at=cutoff, inserted_at=cutoff)
+        price("real_time", 44, "rt", observed_at=hour + timedelta(hours=1),
+              inserted_at=hour + timedelta(hours=1))
+        # This creates one interior gap in both markets and one day-ahead-only hour.
+        price("day_ahead", 41, "da-only", delivery_hour=hour + timedelta(hours=2))
+        price("real_time", 99, "wrong-zone", delivery_hour=hour + timedelta(hours=2), ptid=61752)
+        for age, value in ((2, -4), (3, -7), (5, 12), (6, 13), (7, 15), (8, 16)):
+            price("real_time", value, f"rt-{age}", delivery_hour=hour - timedelta(hours=age))
+        price("real_time", 100, "incomplete-hour", delivery_hour=hour - timedelta(hours=1))
+        price("real_time", 100, "late-rt-correction", delivery_hour=hour - timedelta(hours=2),
+              observed_at=cutoff, inserted_at=after)
+
+        demand_fields = dict(respondent="NYIS", respondent_name="New York ISO",
+                             type="D", type_name="Demand", value_units="megawatthours")
+        demand_table = eia930.DATASETS["region-data"]["table"]
+        lag_ending = (hour - timedelta(hours=23)).strftime("%Y-%m-%dT%H")
+        insert(demand_table, "hour-ending", period=lag_ending, value="17000", **demand_fields)
+        insert(demand_table, "wrong-hour", period=(hour - timedelta(hours=24)).strftime("%Y-%m-%dT%H"),
+               value="999", **demand_fields)
+
+        def eia(kind, period, value, run_id, **vintage):
+            insert(demand_table, run_id, period=period.strftime("%Y-%m-%dT%H"),
+                   value=value, **(demand_fields | {"type": kind, "type_name": kind}), **vintage)
+
+        lagged_period = hour - timedelta(hours=1)
+        old_forecast_cutoff = lagged_period - timedelta(minutes=90)
+        for lag in range(1, 7):
+            eia("D", hour - timedelta(hours=lag), 18000 - 100 * lag, f"demand-{lag}")
+        eia("D", hour, 50000, "incomplete-demand")
+        eia("DF", lagged_period, 18000, "demand-forecast-original",
+            observed_at=old_forecast_cutoff, inserted_at=old_forecast_cutoff)
+        eia("DF", lagged_period, 30000, "demand-forecast-revised",
+            observed_at=old_forecast_cutoff, inserted_at=before)
+        eia("DF", hour + timedelta(hours=1), 17500, "early-target-load",
+            observed_at=reference, inserted_at=reference)
+        eia("DF", hour + timedelta(hours=1), 17900, "updated-target-load")
+        eia("DF", hour, 90000, "target-load-wrong-hour")
+        eia("NG", hour - timedelta(hours=7), 10000, "generation")
+        eia("TI", hour - timedelta(hours=8), -1000, "interchange")
+
+        fuel_table = eia930.DATASETS["fuel-type-data"]["table"]
+        for code, lag, value in (("SUN", 9, 5), ("NG", 9, 10000), ("SUN", 10, 15)):
+            insert(fuel_table, f"fuel-{code}-{lag}", respondent="NYIS",
+                   period=(hour - timedelta(hours=lag)).strftime("%Y-%m-%dT%H"),
+                   fueltype=code, value=value, value_units="megawatthours")
+
+        weather_table = nws.DATASETS["forecasts"]["table"]
+        weather_fields = dict(location="nyc", location_name="New York City", station_id="KJFK",
+                              latitude=40.64, longitude=-73.78, period=hour,
+                              period_end=(hour + timedelta(hours=1)).isoformat(),
+                              temperature_units="wmoUnit:degC")
+        insert(weather_table, "forecast", source_updated_at=before.isoformat(),
+               temperature_value="10", **weather_fields)
+        insert(weather_table, "future-issue", observed_at=cutoff, inserted_at=cutoff,
+               source_updated_at=after.isoformat(), temperature_value="99", **weather_fields)
+        insert(weather_table, "early-target-weather", observed_at=reference, inserted_at=reference,
+               source_updated_at=reference.isoformat(), temperature_value="7", **weather_fields)
+
+        weather_hour = hour - timedelta(hours=2)
+        old_weather_cutoff = weather_hour - timedelta(minutes=30)
+        weather_values = {
+            "dewpoint_value": "4", "dewpoint_units": "wmoUnit:degC",
+            "relative_humidity_value": "50", "relative_humidity_units": "wmoUnit:percent",
+            "wind_speed_value": "5", "wind_speed_units": "wmoUnit:m_s-1",
+        }
+        lagged_forecast = weather_fields | weather_values | {
+            "period": weather_hour, "period_end": (weather_hour + timedelta(hours=1)).isoformat(),
+        }
+        insert(weather_table, "lagged-weather-forecast", observed_at=old_weather_cutoff,
+               inserted_at=old_weather_cutoff, source_updated_at=old_weather_cutoff.isoformat(),
+               temperature_value="8", **lagged_forecast)
+        insert(weather_table, "later-lagged-weather-forecast", source_updated_at=before.isoformat(),
+               temperature_value="50", **lagged_forecast)
+
+        observations = nws.DATASETS["observations"]["table"]
+        observation_time = weather_hour + timedelta(minutes=51)
+        weather_actual = {key: weather_fields[key] for key in (
+            "location", "location_name", "station_id", "latitude", "longitude", "temperature_units",
+        )} | weather_values | {
+            "period": observation_time, "dewpoint_value": "3",
+            "relative_humidity_value": "64", "wind_speed_value": "7",
+        }
+        insert(observations, "lagged-weather-actual", temperature_value="10", **weather_actual)
+        insert(observations, "wrong-station", temperature_value="90",
+               **(weather_actual | {"station_id": "KALB"}))
+        insert(observations, "incomplete-weather", temperature_value="90",
+               **(weather_actual | {"period": before}))
+
+        connection.commit()
+        result = run(select="+energy_research_features_hourly")
+        assert result.returncode == 0, result.stdout + result.stderr
+
+        mart = sql.Identifier(f"{target}_gold", "energy_research_features_hourly")
+        query = sql.SQL("""
+            select delivery_hour, forecast_as_of, day_ahead_at_cutoff_usd_per_mwh,
+                   demand_lag_24h_mwh, temperature_forecast_c, day_ahead_run_id,
+                   demand_run_id, weather_run_id, label_spread_usd_per_mwh
+            from {} where delivery_hour >= %s order by delivery_hour
+        """).format(mart)
+        original = connection.execute(query, (hour,)).fetchall()
+        assert original == [
+            (hour, cutoff, 40, 17000, 10, "da-at-cutoff", "hour-ending", "forecast", 4),
+            (hour + timedelta(hours=1), cutoff + timedelta(hours=1), None, None, None, None, None, None, None),
+            (hour + timedelta(hours=2), cutoff + timedelta(hours=2),
+             41, None, None, "da-only", None, None, None),
+        ]
+
+        def features(*columns):
+            return connection.execute(sql.SQL("select {} from {} where delivery_hour = %s").format(
+                sql.SQL(", ").join(map(sql.Identifier, columns)), mart,
+            ), (hour,)).fetchone()
+
+        assert features("day_ahead_reference_at", "temperature_forecast_day_ahead_c",
+                        "temperature_forecast_revision_c", "demand_forecast_at_cutoff_mwh",
+                        "demand_forecast_day_ahead_mwh", "demand_forecast_revision_mwh") == (
+            reference, 7, 3, 17900, 17500, 400,
+        )
+        assert features("rt_price_lag_1_hour", "rt_price_lag_1_usd_per_mwh",
+                        "rt_price_lag_1_change_usd_per_mwh", "rt_price_lag_2_change_usd_per_mwh",
+                        "rt_price_lag_5_usd_per_mwh") == (weather_hour, -4, 3, None, 15)
+        assert features("demand_lag_1_hour_ending", "demand_lag_1_mwh", "demand_lag_1_forecast_error_mwh",
+                        "demand_lag_2_forecast_error_mwh", "demand_lag_5_mwh") == (
+            lagged_period, 17900, -100, None, 17500,
+        )
+        assert features("net_generation_lag_1_mwh", "total_interchange_lag_1_mwh",
+                        "fuel_solar_lag_1_mwh", "fuel_natural_gas_lag_1_mwh",
+                        "fuel_solar_lag_2_mwh", "fuel_natural_gas_lag_2_mwh") == (
+            10000, -1000, 5, 10000, 15, None,
+        )
+        assert features("weather_lag_1_hour", "weather_lag_1_observed_at",
+                        "weather_temperature_lag_1_forecast_error_c", "weather_dewpoint_lag_1_forecast_error_c",
+                        "weather_relative_humidity_lag_1_forecast_error_pp",
+                        "weather_wind_speed_lag_1_forecast_error_ms", "weather_temperature_lag_2_c") == (
+            weather_hour, observation_time, 2, -1, 14, 2, None,
+        )
+
+        # Past collection time alone does not make a late insert eligible.
+        price("day_ahead", 43, "da-late", observed_at=cutoff, inserted_at=after)
+        insert(demand_table, "late-demand", period=lag_ending, value="20000",
+               observed_at=cutoff, inserted_at=after, **demand_fields)
+        insert(weather_table, "late-forecast", observed_at=after, inserted_at=after,
+               source_updated_at=after.isoformat(), temperature_value="20", **weather_fields)
+        insert(observations, "late-weather-actual", observed_at=cutoff, inserted_at=after,
+               temperature_value="30", **weather_actual)
+        revised = connection.execute(query, (hour,)).fetchall()
+        assert revised[0][:-1] == original[0][:-1]
+        assert revised[0][-1] == 1
+        assert features("weather_temperature_lag_1_forecast_error_c") == (2,)
+
+        # An eligible null revision must supersede the old value.
+        insert(demand_table, "missing-demand", period=lag_ending, value=None,
+               observed_at=cutoff, inserted_at=cutoff, **demand_fields)
+        revised = connection.execute(query, (hour,)).fetchall()
+        assert revised[0][3] is None
+        assert revised[0][6] == "missing-demand"
+
+
+def test_research_mart_survives_routine_source_rebuilds(warehouse):
+    dsn, _, target, run = warehouse
+    gold = f"{target}_gold"
+    research = f"{gold}.energy_research_features_hourly"
+    result = run(select="+energy_research_features_hourly")
+    assert result.returncode == 0, result.stdout + result.stderr
+
+    with psycopg.connect(dsn, autocommit=True) as connection:
+        original = connection.execute("select to_regclass(%s)::oid", (research,)).fetchone()[0]
+        assert original is not None
+        for staging in ("stg_eia930_region_hourly_vintages", "stg_eia930_fuel_type_hourly_vintages",
+                        "stg_nws_forecast_hourly_vintages", "stg_nws_observation_vintages",
+                        "stg_nyiso_day_ahead_hourly_vintages", "stg_nyiso_real_time_hourly_vintages"):
+            result = run(select=f"+{staging}")
+            assert result.returncode == 0, result.stdout + result.stderr
+            assert connection.execute("select to_regclass(%s)::oid", (research,)).fetchone() == (original,)
+
+            if "nyiso" not in staging:
+                result = run(select=f"{staging}+", exclude=f"{staging} tag:research")
+                assert result.returncode == 0, result.stdout + result.stderr
+                assert connection.execute("select to_regclass(%s)::oid", (research,)).fetchone() == (original,)
+
+        result = run(select="nyiso_price_hourly_history")
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert connection.execute("select to_regclass(%s)::oid", (research,)).fetchone() == (original,)
+        assert connection.execute(sql.SQL("select count(*) from {}").format(
+            sql.Identifier(gold, "energy_research_features_hourly"),
+        )).fetchone() == (0,)
+
+
+@pytest.mark.parametrize("legacy_columns", [
+    ("delivery_hour", "forecast_as_of"),
+    ("delivery_hour", "label_spread_usd_per_mwh", "label_real_time_usd_per_mwh",
+     "label_day_ahead_usd_per_mwh", "day_ahead_at_cutoff_usd_per_mwh",
+     "rt_price_lag_1_usd_per_mwh", "demand_lag_1_mwh"),
+], ids=["audit-first", "highlights-first"])
+def test_research_mart_upgrades_column_order_and_keeps_viewer_access(warehouse, legacy_columns):
+    dsn, _, target, run = warehouse
+    gold = f"{target}_gold"
+    name = "energy_research_features_hourly"
+    view = sql.Identifier(gold, name)
+    dependent = sql.Identifier(gold, "research_dependent")
+    qualified_name = f"{gold}.{name}"
+    with psycopg.connect(dsn, autocommit=True) as connection:
+        connection.execute(sql.SQL("create schema {}").format(sql.Identifier(gold)))
+        connection.execute(sql.SQL("""
+            alter default privileges in schema {} grant select on tables to public
+        """).format(sql.Identifier(gold)))
+        connection.execute(sql.SQL("create view {} as select {}").format(
+            view, sql.SQL(", ").join(
+                sql.SQL("null as {}").format(sql.Identifier(column)) for column in legacy_columns
+            ),
+        ))
+        original_oid = connection.execute("select to_regclass(%s)::oid", (qualified_name,)).fetchone()[0]
+        connection.execute(sql.SQL("create view {} as select delivery_hour from {}").format(dependent, view))
+
+        result = run(command="run", select="+energy_research_features_hourly")
+        assert result.returncode != 0
+        assert "other objects depend on it" in result.stdout + result.stderr
+        assert connection.execute("select to_regclass(%s)::oid", (qualified_name,)).fetchone() == (original_oid,)
+
+        connection.execute(sql.SQL("drop view {}").format(dependent))
+        result = run(select="+energy_research_features_hourly")
+        assert result.returncode == 0, result.stdout + result.stderr
+        oid, viewer_can_select = connection.execute("""
+            select c.oid, exists (
+                select 1 from aclexplode(c.relacl) as acl
+                where acl.grantee = 0 and acl.privilege_type = 'SELECT'
+            )
+            from pg_class as c where c.oid = to_regclass(%s)
+        """, (qualified_name,)).fetchone()
+        assert oid != original_oid and viewer_can_select
+
+        columns = connection.execute("""
+            select column_name, data_type from information_schema.columns
+            where table_schema = %s and table_name = %s order by ordinal_position
+        """, (gold, name)).fetchall()
+        names = [column for column, _ in columns]
+        assert names[:14] == [
+            "delivery_hour", "label_spread_usd_per_mwh", "label_real_time_usd_per_mwh",
+            "label_day_ahead_usd_per_mwh", "day_ahead_at_cutoff_usd_per_mwh",
+            *(f"rt_price_lag_{lag}_usd_per_mwh" for lag in range(1, 6)),
+            *(f"rt_price_lag_{lag}_change_usd_per_mwh" for lag in range(1, 5)),
+        ]
+        group_starts = [
+            "demand_lag_1_mwh", "net_generation_lag_1_mwh", "total_interchange_lag_1_mwh",
+            "fuel_natural_gas_lag_1_mwh", "weather_temperature_lag_1_c",
+            "temperature_forecast_day_ahead_c", "weather_temperature_lag_1_forecast_error_c",
+            "demand_lag_1_forecast_error_mwh", "forecast_as_of",
+        ]
+        assert sorted(group_starts, key=names.index) == group_starts
+        for pattern in ("fuel_natural_gas_lag_{}_mwh", "weather_temperature_lag_{}_c",
+                        "weather_temperature_lag_{}_forecast_error_c"):
+            start = names.index(pattern.format(1))
+            assert names[start:start + 5] == [pattern.format(lag) for lag in range(1, 6)]
+        metadata = [i for i, (column, data_type) in enumerate(columns[1:], start=1)
+                    if data_type.startswith("timestamp") or column.endswith("_id") or column == "ptid"]
+        assert metadata == list(range(metadata[0], len(columns)))
+
+        result = run(command="run", select=name)
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert connection.execute("select to_regclass(%s)::oid", (qualified_name,)).fetchone() == (oid,)
+
+
+def test_research_cutoffs_follow_new_york_calendar_across_fall_back(warehouse):
+    dsn, source, target, run = warehouse
+    hours = [
+        datetime(2026, 11, 1, 5, tzinfo=timezone.utc),  # 01:00 EDT
+        datetime(2026, 11, 1, 6, tzinfo=timezone.utc),  # 01:00 EST
+        datetime(2026, 11, 2, 5, tzinfo=timezone.utc),  # 00:00 EST
+    ]
+    with psycopg.connect(dsn) as connection:
+        connection.execute(sql.SQL("""
+            insert into {} (delivery_hour, ptid, zone_name, source_timestamp,
+                lbmp_usd_per_mwh, losses_usd_per_mwh, congestion_usd_per_mwh,
+                observed_at, inserted_at, ingestion_run_id)
+            select hour, 61761, 'N.Y.C.', to_char(hour at time zone 'America/New_York', 'MM/DD/YYYY HH24:MI'),
+                40, 0, 0, hour - interval '1 day', hour - interval '1 day', 'dst-prices'
+            from unnest(%s::timestamptz[]) as delivery(hour)
+        """).format(sql.Identifier(source, nyiso.table_name("day_ahead"))), (hours,))
+
+    result = run(select="+energy_research_features_hourly")
+    assert result.returncode == 0, result.stdout + result.stderr
+    with psycopg.connect(dsn) as connection:
+        assert connection.execute(sql.SQL("""
+            select delivery_hour, forecast_as_of, day_ahead_reference_at
+            from {} where delivery_hour = any(%s) order by delivery_hour
+        """).format(sql.Identifier(f"{target}_gold", "energy_research_features_hourly")),
+            (hours,)).fetchall() == [
+            (hours[0], hours[0] - timedelta(minutes=30), datetime(2026, 10, 31, 15, tzinfo=timezone.utc)),
+            (hours[1], hours[1] - timedelta(minutes=30), datetime(2026, 10, 31, 15, tzinfo=timezone.utc)),
+            (hours[2], hours[2] - timedelta(minutes=30), datetime(2026, 11, 1, 16, tzinfo=timezone.utc)),
         ]

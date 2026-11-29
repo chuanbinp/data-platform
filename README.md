@@ -256,6 +256,10 @@ collection time. Provider publication and database commit are separate events.
 History keys pair a time period with identifiers such as respondent, metric, or
 station. Weather stations provide local samples. Freshness depends on provider updates.
 
+![Airflow showing schedules and run history for the EIA-930, NWS, and NYISO ingestion DAGs](docs/screenshots/airflow-task-groups.png)
+
+*Airflow’s DAG list shows the schedule and recent run status for each source.*
+
 ## Engineering decisions
 
 | Decision | How it works | Evidence |
@@ -542,15 +546,17 @@ full, the next successful backup replaces the oldest.
 
 ## Research roadmap
 
-The planned study asks whether grid fundamentals and weather forecasts improve
-predictions of NYC's hourly real-time minus day-ahead electricity price spread
-one hour before delivery.
+The study asks whether recent prices, grid conditions, and forecast changes
+improve predictions of NYC's hourly real-time minus day-ahead electricity price
+spread 30 minutes before delivery. The [NYC research mart](docs/data/energy-research.md)
+defines the prediction timeline, lagged forecast errors, and the source vintages
+used for each feature and evaluation label.
 
-1. Build a research mart from NYISO, EIA, and NWS with source versions and feature availability cutoffs.
-2. Compare market-only baselines with grid and weather features using distinct
-   backfilled and point-in-time samples.
-3. Publish an analytical overview, revision history, and domain quality checks.
-4. Simulate hypothetical spread exposure with held-out predictions and stated assumptions.
+1. Compare zero-spread and recent-spread baselines with market, grid, and weather
+   features on held-out dates. Use backfilled prices to verify labels and live
+   vintages to evaluate point-in-time features.
+2. Publish an analytical overview, revision history, and domain quality checks.
+3. Simulate hypothetical spread exposure with held-out predictions and stated assumptions.
 
 Benchmark changed-only storage against full snapshots using the same poll
 window. Report rows, disk size, ingestion throughput, p50/p95 as-of query

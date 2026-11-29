@@ -142,6 +142,29 @@ def explorer(monkeypatch):
 
 
 @pytest.mark.integration
+def test_rows_refresh_after_a_view_changes_column_order(explorer):
+    client, namespaces, *_ = explorer
+    view = sql.Identifier(namespaces[2], "research")
+    endpoint = f"/api/relations/{namespaces[2]}/research/rows?sort=feature"
+    with psycopg.connect(os.environ["TEST_DATABASE_URL"], autocommit=True) as admin:
+        admin.execute(sql.SQL("CREATE VIEW {} AS SELECT 1 AS feature, 'label' AS outcome").format(view))
+        with app.state.pool.connection() as connection:
+            connection.prepare_threshold = 0
+
+        first = client.get(endpoint)
+        assert first.status_code == 200
+        assert list(first.json()["rows"][0]) == ["feature", "outcome"]
+
+        with admin.transaction():
+            admin.execute(sql.SQL("DROP VIEW {}").format(view))
+            admin.execute(sql.SQL("CREATE VIEW {} AS SELECT 'label' AS outcome, 1 AS feature").format(view))
+
+        refreshed = client.get(endpoint)
+        assert refreshed.status_code == 200
+        assert list(refreshed.json()["rows"][0]) == ["outcome", "feature"]
+
+
+@pytest.mark.integration
 def test_browsing_pagination_filters_and_precision(explorer):
     client, namespaces, *_ = explorer
     response = client.get("/api/relations")
@@ -151,6 +174,7 @@ def test_browsing_pagination_filters_and_precision(explorer):
         (namespaces[1], "typed"),
     }
     assert response.json()["sources"] == [
+        {"id": "research", "label": "Research-ready"},
         {"id": "eia930", "label": "Electricity (EIA930)"},
         {"id": "nws", "label": "Weather (NWS)"},
         {"id": "nyiso", "label": "Power prices (NYISO)"},
@@ -186,15 +210,19 @@ def test_browsing_pagination_filters_and_precision(explorer):
 @pytest.mark.integration
 def test_source_discovery_across_configured_schemas(explorer):
     client, namespaces, *_ = explorer
-    names = (
-        ("eia930_region_hourly_vintages", "nws_locations"),
-        ("electricity_metrics_hourly_vintages", "weather_observation_vintages"),
-        ("generation_by_fuel_hourly_history", "weather_forecast_hourly_history"),
+    relations = (
+        (("eia930_region_hourly_vintages", "eia930"), ("nws_locations", "nws")),
+        (("electricity_metrics_hourly_vintages", "eia930"), ("weather_observation_vintages", "nws")),
+        (
+            ("generation_by_fuel_hourly_history", "eia930"),
+            ("weather_forecast_hourly_history", "nws"),
+            ("energy_research_features_hourly", "research"),
+        ),
     )
     expected = {}
     with psycopg.connect(os.environ["TEST_DATABASE_URL"]) as admin:
-        for index, (schema, pair) in enumerate(zip(namespaces, names)):
-            for name, source in zip(pair, ("eia930", "nws")):
+        for index, (schema, entries) in enumerate(zip(namespaces, relations)):
+            for name, source in entries:
                 statement = (
                     "CREATE TABLE {} (value integer)" if index == 0
                     else "CREATE VIEW {} AS SELECT 1 AS value"
