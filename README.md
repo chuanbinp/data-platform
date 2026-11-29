@@ -19,8 +19,10 @@ tests, and automated backups with tested restores.
 [**Open the live data explorer ↗** · https://dataplatform.chuanbinphoe.site/](https://dataplatform.chuanbinphoe.site/)
 
 <a href="https://dataplatform.chuanbinphoe.site/">
-  <img src="docs/screenshots/live-data-explorer.png" width="520" alt="Open the live explorer showing the Gold electricity demand history view">
+  <img src="docs/screenshots/live-data-explorer.png" width="520" alt="Preview shows the Alt Data Platform.">
 </a>
+
+*Local preview with public NYISO data.*
 
 ## Contents
 
