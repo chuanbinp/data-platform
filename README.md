@@ -47,7 +47,7 @@ tests, and automated backups with tested restores.
 | Feature | What it does |
 | --- | --- |
 | **Point-in-Time&nbsp;Data&nbsp;Access** | Query collected versions as of a cutoff to avoid look-ahead bias from later revisions. |
-| **Change-Aware&nbsp;Vintage&nbsp;Tracking** | Store changes only, including A → B → A reversions. |
+| **Vintage&nbsp;Tracking** | Store changes only, including A → B → A reversions. |
 | **Extensible&nbsp;Ingestion&nbsp;Framework** | Reuse download and load code across providers. Each source defines its API handling and field mappings. |
 | **Reliable&nbsp;Data&nbsp;Ingestion** | Run scheduled, transactional, idempotent loads with incremental updates and source-specific backfills. |
 | **Research-Ready&nbsp;Data&nbsp;Models** | PostgreSQL and dbt organize grid data, weather, and wholesale prices across Bronze, Silver, and Gold. |
