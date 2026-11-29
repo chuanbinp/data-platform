@@ -78,3 +78,14 @@ models:
             columns: [period, respondent, fueltype]
           config:
             where: "known_until is null"
+  - name: nyiso_price_hourly_history
+    description: Hourly day-ahead and integrated real-time zonal price revisions with collection-time knowledge intervals.
+    data_tests:
+      - unique_grain:
+          arguments:
+            columns: [market, ptid, delivery_hour, ingestion_run_id]
+      - unique_grain:
+          arguments:
+            columns: [market, ptid, delivery_hour]
+          config:
+            where: "known_until is null"

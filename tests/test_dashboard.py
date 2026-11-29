@@ -33,6 +33,14 @@ def test_electricity_relation_source(name):
 
 
 @pytest.mark.parametrize("name", [
+    "nyiso_day_ahead_hourly_vintages", "nyiso_real_time_hourly_vintages",
+    "nyiso_price_hourly_history",
+])
+def test_nyiso_relation_source(name):
+    assert relation_source(name) == "nyiso"
+
+
+@pytest.mark.parametrize("name", [
     "nws_locations", "nws_observation_vintages", "nws_forecast_hourly_vintages",
     "weather_observation_vintages", "weather_forecast_hourly_vintages",
     "weather_observation_history", "weather_forecast_hourly_history",
@@ -145,6 +153,7 @@ def test_browsing_pagination_filters_and_precision(explorer):
     assert response.json()["sources"] == [
         {"id": "eia930", "label": "Electricity (EIA930)"},
         {"id": "nws", "label": "Weather (NWS)"},
+        {"id": "nyiso", "label": "Power prices (NYISO)"},
         {"id": "other", "label": "Other"},
     ]
     assert all(r["source"] == "other" for r in response.json()["relations"])

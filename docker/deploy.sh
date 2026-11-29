@@ -61,7 +61,7 @@ if [[ -z $(compose ps --status running -q postgres) ]]; then
 fi
 
 metadata_exists=$(sql postgres "SELECT count(*) FROM pg_database WHERE datname = 'airflow'")
-dag_ids=(eia930_ingestion nws_ingestion)
+dag_ids=(eia930_ingestion nws_ingestion nyiso_ingestion)
 previously_paused=""
 if [[ "$metadata_exists" == 1 ]] && [[ $(sql airflow "SELECT to_regclass('public.dag') IS NOT NULL") == t ]]; then
     for dag_id in "${dag_ids[@]}"; do

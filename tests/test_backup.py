@@ -198,8 +198,8 @@ def test_versioning_and_unrelated_objects_are_rejected(environment):
     (True, ""), (False, ""), (True, "build"), (True, "api"),
 ])
 @pytest.mark.parametrize("dag_states", [None,
-    {"eia930_ingestion": "f", "nws_ingestion": "t"},
-    {"eia930_ingestion": "t", "nws_ingestion": "f"},
+    {"eia930_ingestion": "f", "nws_ingestion": "t", "nyiso_ingestion": "t"},
+    {"eia930_ingestion": "t", "nws_ingestion": "f", "nyiso_ingestion": "f"},
 ])
 def test_deployment_checks_bucket_before_stopping_and_enables_timer_after_health(environment, bucket_ready, fail_stage, dag_states):
     if dag_states:
@@ -226,7 +226,7 @@ def test_deployment_checks_bucket_before_stopping_and_enables_timer_after_health
     result = subprocess.run(["bash", str(deploy)], env=environment, capture_output=True, text=True)
     log = commands(environment)
     if bucket_ready:
-        states = dag_states or {"eia930_ingestion": "", "nws_ingestion": ""}
+        states = dag_states or {"eia930_ingestion": "", "nws_ingestion": "", "nyiso_ingestion": ""}
         for dag, state in states.items():
             paused = any(c[-3:] == ["dags", "pause", dag] for c in log)
             unpaused = any(c[-3:] == ["dags", "unpause", dag] for c in log)

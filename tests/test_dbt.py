@@ -3,18 +3,20 @@
 import os
 import subprocess
 import sys
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from pathlib import Path
 from uuid import uuid4
 
+import httpx
 import psycopg
 import pytest
 from psycopg import sql
 from psycopg.conninfo import conninfo_to_dict
 
 from data_platform.ingestor import PostgresIngestor
-from data_platform.sources import eia930, nws, prepare_sources
+from data_platform.downloader import Downloader
+from data_platform.sources import eia930, nws, nyiso, prepare_sources
 from data_platform.sources.eia930 import DATASETS
 
 PROJECT = Path(__file__).resolve().parents[1] / "dbt"
@@ -336,7 +338,7 @@ def test_first_deployment_builds_empty_history_views(warehouse):
         names = connection.execute(
             "SELECT viewname FROM pg_views WHERE schemaname = %s", (f"{target}_gold",),
         ).fetchall()
-        assert len(names) == 7
+        assert len(names) == 8
         for (name,) in names:
             assert connection.execute(sql.SQL("SELECT count(*) FROM {}").format(
                 sql.Identifier(f"{target}_gold", name),
@@ -451,3 +453,56 @@ def test_nws_revisions_units_and_prediction_cutoff(warehouse):
         assert "valid_inputs" in result.stdout
         with psycopg.connect(dsn) as connection:
             connection.execute(query, (restore_value,))
+
+
+def test_nyiso_load_and_history_preserve_market_and_revisions(warehouse):
+    dsn, source, target, run = warehouse
+    loader = PostgresIngestor(dsn)
+    start, end = date(2026, 11, 27), date(2026, 11, 28)
+    collected = datetime(2026, 11, 28, 13, tzinfo=timezone.utc)
+    header = "Time Stamp,Name,PTID," + ",".join(nyiso.PRICE_COLUMNS.values()) + "\n"
+    price, duplicate = "34.31", False
+
+    def response(request):
+        value = "-0.51" if "/rtlbmp/" in request.url.path else price
+        row = f"11/27/2026 01:00,N.Y.C.,61761,{value},0.90,0.00\n"
+        return httpx.Response(200, text=header + f"11/27/2026 00:00,N.Y.C.,61761,{value},0.90,0.00\n"
+                              + (row * 2 if duplicate else ""))
+
+    with httpx.Client(transport=httpx.MockTransport(response)) as http:
+        client = nyiso.NYISOClient(downloader=Downloader(client=http), now=lambda: collected)
+        options = dict(start_date=start, end_date=end, schema=source, ingestor=loader)
+        assert client.ingest("day_ahead", **options) == 1
+        assert client.ingest("day_ahead", **options) == 0
+        assert client.ingest("real_time", **options) == 1
+        collected += timedelta(hours=1)
+        price, duplicate = "37.35", True
+        with pytest.raises(nyiso.NYISOError, match="ambiguous delivery hour"):
+            client.ingest("day_ahead", **options)
+        duplicate = False
+        assert client.ingest("day_ahead", **options) == 1
+        correction_cutoff = collected
+        collected += timedelta(hours=1)
+        price = "34.31"
+        assert client.ingest("day_ahead", **options) == 1
+        assert client.ingest("day_ahead", **options) == 0
+
+    result = run(select="+nyiso_price_hourly_history")
+    assert result.returncode == 0, result.stdout + result.stderr
+    with psycopg.connect(dsn) as connection:
+        history = sql.Identifier(f"{target}_gold", "nyiso_price_hourly_history")
+        assert connection.execute(sql.SQL("""
+            select market, lbmp_usd_per_mwh from {}
+            order by market, known_from
+        """).format(history)).fetchall() == [
+            ("day_ahead", Decimal("34.31")), ("day_ahead", Decimal("37.35")),
+            ("day_ahead", Decimal("34.31")), ("real_time", Decimal("-0.51")),
+        ]
+        assert connection.execute(sql.SQL("""
+            select market, lbmp_usd_per_mwh from {}
+            where ptid = 61761 and delivery_hour = '2026-11-27 05:00:00+00'
+              and known_from <= %s and (known_until > %s or known_until is null)
+            order by market
+        """).format(history), (correction_cutoff, correction_cutoff)).fetchall() == [
+            ("day_ahead", Decimal("37.35")), ("real_time", Decimal("-0.51")),
+        ]

@@ -272,12 +272,13 @@ def sort_order(metadata, sort, direction, schema):
     """Use layer-specific defaults unless a column sort was requested."""
     column_types = {column["name"]: column["type"] for column in metadata}
     layers = schemas()
+    period = "period" if "period" in column_types else "delivery_hour"
     if schema == layers[0]:
         preferred = ("observed_at",)
     elif schema == layers[-1]:
-        preferred = ("period", "known_from")
+        preferred = (period, "known_from")
     else:
-        preferred = ("period", "observed_at")
+        preferred = (period, "observed_at")
     columns = [column for column in preferred if column in column_types]
     if not columns:
         fallback = next(
