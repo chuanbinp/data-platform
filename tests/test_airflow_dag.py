@@ -3,7 +3,7 @@
 import importlib.util
 import subprocess
 import unittest
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -141,3 +141,35 @@ class TestEIA930Dag(unittest.TestCase):
     def test_partial_manual_window_fails(self):
         with self.assertRaises(ValueError):
             self.call_task(start="2026-11-01T00:00:00Z")
+
+
+@unittest.skipUnless(importlib.util.find_spec("airflow"), "Airflow is installed in Docker")
+class TestNYISODag(unittest.TestCase):
+    def test_both_markets_build_the_shared_history(self):
+        path = Path(__file__).resolve().parents[1] / "dags/nyiso_ingestion.py"
+        spec = importlib.util.spec_from_file_location("nyiso_ingestion", path)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        dag = module.nyiso_dag
+        self.assertEqual(dag.max_active_runs, 1)
+        self.assertFalse(dag.catchup)
+        self.assertEqual(
+            dag.get_task("gold_nyiso_prices").upstream_task_ids,
+            {"silver_nyiso_day_ahead", "silver_nyiso_real_time"},
+        )
+        for market in ("day_ahead", "real_time"):
+            self.assertEqual(
+                dag.get_task(f"silver_nyiso_{market}").upstream_task_ids,
+                {f"bronze_nyiso_{market}"},
+            )
+        with patch.object(module, "NYISOClient") as factory:
+            module.ingest_nyiso(
+                "day_ahead", {"start_date": "2026-11-13", "end_date": "2026-11-27"},
+                SimpleNamespace(dag_id=dag.dag_id, run_after=datetime(2026, 11, 28, 3, tzinfo=timezone.utc)),
+                "manual", SimpleNamespace(try_number=2),
+            )
+            args = factory.return_value.__enter__.return_value.ingest.call_args.kwargs
+            self.assertEqual(args["today"], date(2026, 11, 27))
+            self.assertEqual(args["start_date"], date(2026, 11, 13))
+            self.assertEqual(args["end_date"], date(2026, 11, 27))
+            self.assertEqual(args["ingestion_run_id"], "nyiso_ingestion/manual/attempt-2")

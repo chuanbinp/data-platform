@@ -24,6 +24,7 @@ Run shell commands from the repository root unless a section says otherwise.
 | --- | --- | --- | --- |
 | [EIA-930 electricity](data/eia930.md) | Demand, forecasts, generation, and interchange | `eia930_ingestion` | Every 15 minutes |
 | [NWS weather](data/weather.md) | Station observations and hourly forecasts | `nws_ingestion` | Every 15 minutes |
+| [NYISO zonal prices](data/nyiso.md) | Hourly day-ahead and integrated real-time wholesale power prices | `nyiso_ingestion` | Every 15 minutes |
 
 ## Tech stack
 

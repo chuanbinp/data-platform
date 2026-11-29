@@ -1,0 +1,16 @@
+version: 2
+
+sources:
+  - name: nyiso
+    schema: "{{ env_var('DBT_BRONZE_SCHEMA', 'bronze') }}"
+    tables:
+      - name: nyiso_day_ahead_hourly_vintages
+        data_tests:
+          - unique_grain:
+              arguments:
+                columns: [delivery_hour, ptid, ingestion_run_id]
+      - name: nyiso_real_time_hourly_vintages
+        data_tests:
+          - unique_grain:
+              arguments:
+                columns: [delivery_hour, ptid, ingestion_run_id]

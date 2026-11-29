@@ -9,6 +9,7 @@ SOURCES = (
         "prefixes": ("eia930_", "electricity_", "generation_by_fuel_"),
     },
     {"id": "nws", "label": "Weather (NWS)", "prefixes": ("nws_", "weather_")},
+    {"id": "nyiso", "label": "Power prices (NYISO)", "prefixes": ("nyiso_",)},
     {"id": "other", "label": "Other", "prefixes": ()},
 )
 

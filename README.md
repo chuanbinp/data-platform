@@ -1,10 +1,10 @@
 # Alternative Data Platform for Energy Market Research
 
 A point-in-time data platform for quantitative energy research, deployed on
-Google Cloud. Automated pipelines collect electricity grid data and weather
-forecasts and preserve captured revisions. Researchers can query the versions
-collected by a historical cutoff and reproduce their inputs even after
-providers revise the data.
+Google Cloud. Automated pipelines collect grid data, weather forecasts, and
+wholesale power prices, preserving captured revisions. Researchers can query
+the versions collected by a historical cutoff and reproduce their inputs even
+after providers revise the data.
 
 The platform follows data engineering best practices, including transactional
 loads that are safe to retry, dbt data quality checks, PostgreSQL integration
@@ -48,7 +48,7 @@ tests, and automated backups with tested restores.
 | **Change-Aware&nbsp;Vintage&nbsp;Tracking** | Store changes only, including A → B → A reversions. |
 | **Extensible&nbsp;Ingestion&nbsp;Framework** | Reuse download and load code across providers. Each source defines its API handling and field mappings. |
 | **Reliable&nbsp;Data&nbsp;Ingestion** | Run scheduled, transactional, idempotent loads with incremental updates and source-specific backfills. |
-| **Research-Ready&nbsp;Data&nbsp;Models** | PostgreSQL and dbt organize typed electricity and weather data across Bronze, Silver, and Gold. |
+| **Research-Ready&nbsp;Data&nbsp;Models** | PostgreSQL and dbt organize grid data, weather, and wholesale prices across Bronze, Silver, and Gold. |
 | **Production-Grade&nbsp;Infrastructure** | CI/CD, PostgreSQL integration tests, and tested recovery support a private Google Cloud deployment with isolated networks and automated backups. |
 | **Interactive&nbsp;Data&nbsp;Explorer** | Browse, filter, and sort all three warehouse layers through a live, read-only interface. |
 
@@ -58,6 +58,7 @@ tests, and automated backups with tested restores.
 flowchart LR
     eia["EIA-930 electricity"]
     nws["NWS weather"]
+    nyiso["NYISO wholesale power prices"]
     subgraph gcp["GCP private VM · Docker Compose"]
         clients["Python source clients"]
         airflow["Airflow · 15-minute schedules"] -. orchestrates .-> clients
@@ -74,6 +75,7 @@ flowchart LR
     end
     eia --> clients
     nws --> clients
+    nyiso --> clients
     explorer --> edge["Cloudflare · Public HTTPS"]
     edge --> visitor["Visitors"]
 ```
@@ -247,6 +249,7 @@ collection time. Provider publication and database commit are separate events.
 | --- | --- | --- |
 | [EIA-930 electricity](docs/data/eia930.md) | Hourly demand, demand forecasts, net generation, generation by fuel, and total interchange. Supports respondent filters and historical loads. | `eia930_ingestion` |
 | [National Weather Service](docs/data/weather.md) | Station observations and hourly forecasts from five New York airport locations. | `nws_ingestion` |
+| [NYISO](docs/data/nyiso.md) | Hourly day-ahead and integrated real-time zonal prices. Supports manual backfill from monthly archives. | `nyiso_ingestion` |
 
 History keys pair a time period with identifiers such as respondent, metric, or
 station. Weather stations provide local samples. Freshness depends on provider updates.
@@ -438,7 +441,7 @@ flowchart LR
 
 | Category | What CI checks |
 | --- | --- |
-| HTTP and source clients | Retries, backoff, configuration, pagination, timestamp handling, and invalid responses for EIA-930 and NWS |
+| HTTP and source clients | Retries, backoff, configuration, pagination, NYISO CSV and ZIP parsing, timestamp handling, and invalid responses |
 | Ingestion unit and integration tests | CLI configuration, schema creation, transactional rollback, retry idempotency, concurrent loads, and revision history |
 | dbt integration | Silver and Gold builds, source validation, types and units, and point-in-time revision queries |
 | Explorer and API security | Browsing, filtering, pagination, numeric precision, read-only grants, rate limits, request bounds, and trusted proxy headers |
@@ -541,12 +544,11 @@ The planned study asks whether grid fundamentals and weather forecasts improve
 predictions of NYC's hourly real-time minus day-ahead electricity price spread
 one hour before delivery.
 
-1. Ingest NYISO day-ahead and integrated hourly real-time zonal prices.
-2. Build a research mart with source versions and feature availability cutoffs.
-3. Compare market-only baselines with grid and weather features using distinct
+1. Build a research mart from NYISO, EIA, and NWS with source versions and feature availability cutoffs.
+2. Compare market-only baselines with grid and weather features using distinct
    backfilled and point-in-time samples.
-4. Publish an analytical overview, revision history, and domain quality checks.
-5. Simulate hypothetical spread exposure with held-out predictions and stated assumptions.
+3. Publish an analytical overview, revision history, and domain quality checks.
+4. Simulate hypothetical spread exposure with held-out predictions and stated assumptions.
 
 Benchmark changed-only storage against full snapshots using the same poll
 window. Report rows, disk size, ingestion throughput, p50/p95 as-of query
