@@ -46,12 +46,14 @@ def warehouse(tmp_path):
         "PGTZ": "America/New_York",
     }
 
-    def run(command="build", select=None, exclude=None):
+    def run(command="build", select=None, exclude=None, full_refresh=False):
         args = [str(DBT), command, "--project-dir", str(PROJECT), "--profiles-dir", str(PROJECT)]
         if select:
             args += ["--select", select]
         if exclude:
             args += ["--exclude", *exclude.split()]
+        if full_refresh:
+            args += ["--full-refresh"]
         return subprocess.run(
             args,
             env=env, capture_output=True, text=True, timeout=120,
@@ -336,7 +338,8 @@ def test_first_deployment_builds_empty_history_views(warehouse):
     assert result.returncode == 0, result.stdout + result.stderr
     with psycopg.connect(dsn) as connection:
         names = connection.execute(
-            "SELECT viewname FROM pg_views WHERE schemaname = %s", (f"{target}_gold",),
+            """SELECT c.relname FROM pg_class AS c JOIN pg_namespace AS n ON n.oid = c.relnamespace
+               WHERE n.nspname = %s AND c.relkind IN ('v', 'm')""", (f"{target}_gold",),
         ).fetchall()
         assert len(names) == 9
         for (name,) in names:
@@ -676,6 +679,10 @@ def test_nyc_research_mart_keeps_cutoff_features_and_reports_price_gaps(warehous
                source_updated_at=after.isoformat(), temperature_value="20", **weather_fields)
         insert(observations, "late-weather-actual", observed_at=cutoff, inserted_at=after,
                temperature_value="30", **weather_actual)
+        connection.commit()
+        assert connection.execute(query, (hour,)).fetchall() == original
+        result = run(select="energy_research_features_hourly")
+        assert result.returncode == 0, result.stdout + result.stderr
         revised = connection.execute(query, (hour,)).fetchall()
         assert revised[0][:-1] == original[0][:-1]
         assert revised[0][-1] == 1
@@ -684,6 +691,9 @@ def test_nyc_research_mart_keeps_cutoff_features_and_reports_price_gaps(warehous
         # An eligible null revision must supersede the old value.
         insert(demand_table, "missing-demand", period=lag_ending, value=None,
                observed_at=cutoff, inserted_at=cutoff, **demand_fields)
+        connection.commit()
+        result = run(select="energy_research_features_hourly")
+        assert result.returncode == 0, result.stdout + result.stderr
         revised = connection.execute(query, (hour,)).fetchall()
         assert revised[0][3] is None
         assert revised[0][6] == "missing-demand"
@@ -719,13 +729,7 @@ def test_research_mart_survives_routine_source_rebuilds(warehouse):
         )).fetchone() == (0,)
 
 
-@pytest.mark.parametrize("legacy_columns", [
-    ("delivery_hour", "forecast_as_of"),
-    ("delivery_hour", "label_spread_usd_per_mwh", "label_real_time_usd_per_mwh",
-     "label_day_ahead_usd_per_mwh", "day_ahead_at_cutoff_usd_per_mwh",
-     "rt_price_lag_1_usd_per_mwh", "demand_lag_1_mwh"),
-], ids=["audit-first", "highlights-first"])
-def test_research_mart_upgrades_column_order_and_keeps_viewer_access(warehouse, legacy_columns):
+def test_research_snapshot_replaces_plain_view_and_keeps_viewer_access(warehouse):
     dsn, _, target, run = warehouse
     gold = f"{target}_gold"
     name = "energy_research_features_hourly"
@@ -737,11 +741,9 @@ def test_research_mart_upgrades_column_order_and_keeps_viewer_access(warehouse, 
         connection.execute(sql.SQL("""
             alter default privileges in schema {} grant select on tables to public
         """).format(sql.Identifier(gold)))
-        connection.execute(sql.SQL("create view {} as select {}").format(
-            view, sql.SQL(", ").join(
-                sql.SQL("null as {}").format(sql.Identifier(column)) for column in legacy_columns
-            ),
-        ))
+        connection.execute(sql.SQL(
+            "create view {} as select null::timestamptz as delivery_hour"
+        ).format(view))
         original_oid = connection.execute("select to_regclass(%s)::oid", (qualified_name,)).fetchone()[0]
         connection.execute(sql.SQL("create view {} as select delivery_hour from {}").format(dependent, view))
 
@@ -753,19 +755,20 @@ def test_research_mart_upgrades_column_order_and_keeps_viewer_access(warehouse, 
         connection.execute(sql.SQL("drop view {}").format(dependent))
         result = run(select="+energy_research_features_hourly")
         assert result.returncode == 0, result.stdout + result.stderr
-        oid, viewer_can_select = connection.execute("""
-            select c.oid, exists (
+        oid, kind, viewer_can_select = connection.execute("""
+            select c.oid, c.relkind, exists (
                 select 1 from aclexplode(c.relacl) as acl
                 where acl.grantee = 0 and acl.privilege_type = 'SELECT'
             )
             from pg_class as c where c.oid = to_regclass(%s)
         """, (qualified_name,)).fetchone()
-        assert oid != original_oid and viewer_can_select
+        assert oid != original_oid and kind == "m" and viewer_can_select
 
         columns = connection.execute("""
-            select column_name, data_type from information_schema.columns
-            where table_schema = %s and table_name = %s order by ordinal_position
-        """, (gold, name)).fetchall()
+            select attname, format_type(atttypid, atttypmod)
+            from pg_attribute where attrelid = to_regclass(%s) and attnum > 0 and not attisdropped
+            order by attnum
+        """, (qualified_name,)).fetchall()
         names = [column for column, _ in columns]
         assert names[:14] == [
             "delivery_hour", "label_spread_usd_per_mwh", "label_real_time_usd_per_mwh",
@@ -791,6 +794,10 @@ def test_research_mart_upgrades_column_order_and_keeps_viewer_access(warehouse, 
         result = run(command="run", select=name)
         assert result.returncode == 0, result.stdout + result.stderr
         assert connection.execute("select to_regclass(%s)::oid", (qualified_name,)).fetchone() == (oid,)
+
+        result = run(command="run", select=name, full_refresh=True)
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert connection.execute("select to_regclass(%s)::oid <> %s", (qualified_name, oid)).fetchone() == (True,)
 
 
 def test_research_cutoffs_follow_new_york_calendar_across_fall_back(warehouse):

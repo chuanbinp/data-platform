@@ -72,9 +72,9 @@ must be allowed. Only the dashboard is public; Airflow and Postgres stay private
 
 Push to `master`, or choose **Actions → Test and deploy → Run workflow** on `master`.
 Tests run first; Actions builds images and deploys them to the VM. Each deployment
-backs up the databases, waits for active tasks, and checks dashboard health.
-Before restarting services, deployment runs `dbt build` to build and test the
-warehouse views against existing data.
+backs up the databases, waits for active tasks, and checks dashboard health
+and research rows. Deployment uses `dbt build --full-refresh` to install
+the current research SQL and validate the warehouse.
 The first deployment enables ingestion; later deployments preserve its paused state.
 
 Open your dashboard URL and confirm both pipeline branches complete in Airflow.
@@ -94,6 +94,11 @@ sudo bash /opt/data-platform/previous/docker/deploy.sh
 If a failed deployment never became current, use `current` instead of `previous`.
 Rollback does not reverse database migrations. Private backups live under
 `/opt/data-platform/backups`; copy them off the VM and periodically test restores.
+When rolling back to a release that uses the plain research view, pause the
+NYISO DAG and wait for active tasks to finish. Run
+`DROP MATERIALIZED VIEW gold.energy_research_features_hourly RESTRICT` before
+redeploying the earlier release, which rebuilds the view from source history.
+Resume the NYISO DAG if it was running before rollback.
 Postgres uses a stable startup script outside release directories. If a future
 release changes that script, deployment stops for a deliberate maintenance update.
 
@@ -105,5 +110,6 @@ After recovery,
 manual Compose commands must use the shared production helper to load the volume
 override, as shown in that guide.
 
-The 2 GB VM runs one Airflow task and one dbt thread at a time. Check memory with
-`free -h` and `sudo docker stats --no-stream`; resize if it runs out of memory.
+The 2 GB VM runs one Airflow task and one dbt thread at a time. The research
+snapshot also uses a single PostgreSQL backend and small per-operation memory
+budgets. Check headroom with `free -h` and `sudo docker stats --no-stream`.

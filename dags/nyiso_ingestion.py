@@ -53,3 +53,4 @@ with DAG(
 
     gold = dbt_build("gold_nyiso_prices", select="nyiso_price_hourly_history")
     silver_tasks >> gold
+    gold >> dbt_build("refresh_research_snapshot", select="energy_research_features_hourly")

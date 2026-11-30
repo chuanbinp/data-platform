@@ -248,7 +248,7 @@ def test_deployment_checks_bucket_before_stopping_and_enables_timer_after_health
         assert result.returncode == 0, result.stderr
         check = next(i for i, c in enumerate(log) if c[:4] == ["gcloud", "storage", "buckets", "describe"])
         health = next(i for i, c in enumerate(log) if c[0] == "curl" and c[-1] == "https://dashboard.example/api/health")
-        build = next(i for i, c in enumerate(log) if c[-2:] == ["dbt", "build"])
+        build = next(i for i, c in enumerate(log) if c[-3:] == ["dbt", "build", "--full-refresh"])
         start = next(i for i, c in enumerate(log) if c[0] == "docker" and "up" in c and "dashboard" in c)
         workers = next(i for i, c in enumerate(log) if c[0] == "docker" and "up" in c and "airflow-scheduler" in c)
         assert "airflow-dag-processor" not in log[start]
