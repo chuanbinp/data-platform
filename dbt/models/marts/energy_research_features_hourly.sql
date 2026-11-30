@@ -1,4 +1,8 @@
-{{ config(tags=['research'], pre_hook="{{ migrate_research_view_column_order(this) }}") }}
+{{ config(
+    materialized='research_snapshot',
+    tags=['research'],
+    indexes=[{'columns': ['delivery_hour'], 'unique': true}]
+) }}
 
 {% set lag_count = 5 %}
 {% set lags = range(1, lag_count + 1) %}

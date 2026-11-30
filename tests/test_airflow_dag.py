@@ -157,6 +157,9 @@ class TestNYISODag(unittest.TestCase):
             dag.get_task("gold_nyiso_prices").upstream_task_ids,
             {"silver_nyiso_day_ahead", "silver_nyiso_real_time"},
         )
+        refresh = dag.get_task("refresh_research_snapshot")
+        self.assertEqual(refresh.upstream_task_ids, {"gold_nyiso_prices"})
+        self.assertIn("--select energy_research_features_hourly", refresh.bash_command)
         for market in ("day_ahead", "real_time"):
             self.assertEqual(
                 dag.get_task(f"silver_nyiso_{market}").upstream_task_ids,

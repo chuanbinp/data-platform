@@ -93,7 +93,8 @@ compose up -d --no-deps --no-build --wait --wait-timeout 180 postgres
 compose run --rm --no-deps database-init
 compose run --rm --no-deps airflow-init
 echo "Building and validating warehouse views before restarting services"
-compose run --rm --no-deps dbt build
+# Reinstall the research materialized view's SQL definition on release.
+compose run --rm --no-deps dbt build --full-refresh
 # Warm up the API before starting the scheduler and DAG processor on the small VM.
 # Initialization already completed; do not start those one-off services again.
 echo "Starting dashboard and Airflow API"
@@ -105,7 +106,9 @@ compose up -d --no-deps --no-build --wait --wait-timeout 600 \
 
 echo "Checking tunnel connectivity and public dashboard"
 compose exec -T dashboard python - <<'PY'
+import os
 import time
+import urllib.parse
 import urllib.request
 
 for attempt in range(30):
@@ -116,6 +119,11 @@ for attempt in range(30):
         if attempt == 29:
             raise SystemExit("Cloudflare tunnel did not become ready")
         time.sleep(2)
+
+schema = urllib.parse.quote(os.environ.get("DBT_GOLD_SCHEMA", "gold"), safe="")
+rows_url = f"http://localhost:8080/api/relations/{schema}/energy_research_features_hourly/rows"
+with urllib.request.urlopen(rows_url, timeout=10) as response:
+    response.read()
 PY
 curl --fail --silent --show-error --retry 12 --retry-all-errors --retry-delay 5 \
     --connect-timeout 10 --max-time 20 "$url/api/health" > /dev/null

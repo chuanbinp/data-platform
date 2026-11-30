@@ -221,13 +221,17 @@ time and to evaluate the study.
 
 ## Build, inspect, and measure coverage
 
-Run from the repository root with the warehouse initialized. The standard
-deployment build also creates the view. Routine source builds update upstream
-views in place and preserve the research view and its permissions.
+The NYISO DAG refreshes the indexed materialized view after rebuilding price
+history. The explorer reads the last completed snapshot during a refresh.
+
+To refresh manually, run from the repository root:
 
 ```sh
 docker compose run --rm dbt build --select +energy_research_features_hourly
 ```
+
+Add `--full-refresh` when changing the model SQL so dbt installs the new
+definition.
 
 Open **Research-ready → Gold → energy_research_features_hourly** in the data explorer,
 or select a few fields for one hour.
