@@ -199,6 +199,30 @@ The four weather errors and one demand error per lag capture the direction and
 size of recent forecast misses. For example, humidity of 64% against a 50%
 forecast is a **+14 percentage point** error.
 
+## Dashboard feature engineering
+
+The Engineered features panel covers every input family using changes, revisions,
+forecast errors and comparisons. It uses the raw fields above; audit metadata and
+realized target-hour outcomes remain in Point in time data.
+
+| Candidate family | Calculation |
+| --- | --- |
+| Demand change (%) | `100 × (lag 1 − selected lag) / selected lag`; positive baseline required. |
+| Generation and net-import changes (GWh) | Generation: `(lag 1 − selected lag) / 1000`; imports reverse the stored interchange sign. |
+| Every generation fuel (GWh) | Generation change for all 16 fuel categories, including storage, hydro, nuclear and coal. Unreported categories remain null. |
+| Observed weather changes | Temperature and dew point in °C, humidity in percentage points, and wind in m/s; lag 1 minus selected lag. |
+| Weather actual − forecast | Historical temperature, dew point, humidity and wind errors, with source lag 1–5 selectable. |
+| Demand actual − forecast | Historical demand errors in GWh and as a percentage of the reconstructed forecast, with source lag 1–5 selectable. |
+| Forecast revisions | Cutoff minus day-ahead-reference temperature (°C), and percentage demand revision using a positive reference forecast. |
+| Expected demand vs previous day (%) | Target-hour cutoff forecast versus actual demand for the same UTC interval 24 elapsed hours earlier. |
+| Price change and volatility ($/MWh) | Lag 1 minus selected lag; sample standard deviation of four consecutive hourly price changes. |
+| Recent RT vs target day-ahead ($/MWh) | Latest eligible completed-hour RT price minus the target hour’s day-ahead benchmark known at cutoff. These describe different hours; this is not a realized spread. |
+
+Changes compare source lag 1 with lag 2–5, requiring timestamps 1–4 elapsed
+hours apart. Forecast errors pair actuals and forecasts for the same historical
+hour. All inputs must be available by the prediction cutoff. Missing inputs,
+timestamp gaps and nonpositive demand denominators produce null signals.
+
 ## Evaluation label and baselines
 
 | Column | Source or calculation |

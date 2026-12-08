@@ -1,0 +1,539 @@
+[
+  {
+    "code": "US48",
+    "name": "United States Lower 48",
+    "type": "national",
+    "coordinates": null
+  },
+  {
+    "code": "BANC",
+    "name": "Balancing Authority of Northern California",
+    "type": "authority",
+    "coordinates": null
+  },
+  {
+    "code": "AVA",
+    "name": "Avista Corporation",
+    "type": "authority",
+    "coordinates": null
+  },
+  {
+    "code": "CAL",
+    "name": "California",
+    "type": "region",
+    "coordinates": [
+      -120,
+      37
+    ]
+  },
+  {
+    "code": "TEX",
+    "name": "Texas",
+    "type": "region",
+    "coordinates": [
+      -99,
+      31
+    ]
+  },
+  {
+    "code": "CENT",
+    "name": "Central",
+    "type": "region",
+    "coordinates": [
+      -100,
+      39
+    ]
+  },
+  {
+    "code": "ISNE",
+    "name": "ISO New England",
+    "type": "authority",
+    "coordinates": null
+  },
+  {
+    "code": "PACW",
+    "name": "PacifiCorp West",
+    "type": "authority",
+    "coordinates": null
+  },
+  {
+    "code": "WALC",
+    "name": "Western Area Power Administration - Desert Southwest Region",
+    "type": "authority",
+    "coordinates": null
+  },
+  {
+    "code": "ERCO",
+    "name": "Electric Reliability Council of Texas, Inc.",
+    "type": "authority",
+    "coordinates": null
+  },
+  {
+    "code": "SW",
+    "name": "Southwest",
+    "type": "region",
+    "coordinates": [
+      -110,
+      34
+    ]
+  },
+  {
+    "code": "MIDW",
+    "name": "Midwest",
+    "type": "region",
+    "coordinates": [
+      -90,
+      43
+    ]
+  },
+  {
+    "code": "TAL",
+    "name": "City of Tallahassee",
+    "type": "authority",
+    "coordinates": null
+  },
+  {
+    "code": "SEPA",
+    "name": "Southeastern Power Administration",
+    "type": "authority",
+    "coordinates": null
+  },
+  {
+    "code": "FLA",
+    "name": "Florida",
+    "type": "region",
+    "coordinates": [
+      -82,
+      28
+    ]
+  },
+  {
+    "code": "FMPP",
+    "name": "Florida Municipal Power Pool",
+    "type": "authority",
+    "coordinates": null
+  },
+  {
+    "code": "NE",
+    "name": "New England",
+    "type": "region",
+    "coordinates": [
+      -70,
+      45
+    ]
+  },
+  {
+    "code": "NYIS",
+    "name": "New York Independent System Operator",
+    "type": "authority",
+    "coordinates": null
+  },
+  {
+    "code": "MISO",
+    "name": "Midcontinent Independent System Operator, Inc.",
+    "type": "authority",
+    "coordinates": null
+  },
+  {
+    "code": "EEI",
+    "name": "Electric Energy, Inc.",
+    "type": "authority",
+    "coordinates": null
+  },
+  {
+    "code": "BHBA",
+    "name": "Black Hills Energy",
+    "type": "authority",
+    "coordinates": null
+  },
+  {
+    "code": "NEVP",
+    "name": "Nevada Power Company",
+    "type": "authority",
+    "coordinates": null
+  },
+  {
+    "code": "NWMT",
+    "name": "NorthWestern Corporation",
+    "type": "authority",
+    "coordinates": null
+  },
+  {
+    "code": "PSCO",
+    "name": "Public Service Company of Colorado",
+    "type": "authority",
+    "coordinates": null
+  },
+  {
+    "code": "LGEE",
+    "name": "LG&E and KU Services Company as agent for Louisville Gas and Electric Company and Kentucky Utilities Company",
+    "type": "authority",
+    "coordinates": null
+  },
+  {
+    "code": "NW",
+    "name": "Northwest",
+    "type": "region",
+    "coordinates": [
+      -116,
+      45
+    ]
+  },
+  {
+    "code": "LDWP",
+    "name": "Los Angeles Department of Water and Power",
+    "type": "authority",
+    "coordinates": null
+  },
+  {
+    "code": "TEPC",
+    "name": "Tucson Electric Power",
+    "type": "authority",
+    "coordinates": null
+  },
+  {
+    "code": "HGMA",
+    "name": "New Harquahala Generating Company, LLC",
+    "type": "authority",
+    "coordinates": null
+  },
+  {
+    "code": "GRIF",
+    "name": "Griffith Energy, LLC",
+    "type": "authority",
+    "coordinates": null
+  },
+  {
+    "code": "SIKE",
+    "name": "Sikeston Board of Municipal Utilities",
+    "type": "authority",
+    "coordinates": null
+  },
+  {
+    "code": "WWA",
+    "name": "NaturEner Wind Watch, LLC",
+    "type": "authority",
+    "coordinates": null
+  },
+  {
+    "code": "JEA",
+    "name": "JEA",
+    "type": "authority",
+    "coordinates": null
+  },
+  {
+    "code": "CPLW",
+    "name": "Duke Energy Progress West",
+    "type": "authority",
+    "coordinates": null
+  },
+  {
+    "code": "WAUW",
+    "name": "Western Area Power Administration - Upper Great Plains West",
+    "type": "authority",
+    "coordinates": null
+  },
+  {
+    "code": "AECI",
+    "name": "Associated Electric Cooperative, Inc.",
+    "type": "authority",
+    "coordinates": null
+  },
+  {
+    "code": "TIDC",
+    "name": "Turlock Irrigation District",
+    "type": "authority",
+    "coordinates": null
+  },
+  {
+    "code": "CAR",
+    "name": "Carolinas",
+    "type": "region",
+    "coordinates": [
+      -79,
+      35
+    ]
+  },
+  {
+    "code": "CPLE",
+    "name": "Duke Energy Progress East",
+    "type": "authority",
+    "coordinates": null
+  },
+  {
+    "code": "GWA",
+    "name": "NaturEner Power Watch, LLC",
+    "type": "authority",
+    "coordinates": null
+  },
+  {
+    "code": "GCPD",
+    "name": "Public Utility District No. 2 of Grant County, Washington",
+    "type": "authority",
+    "coordinates": null
+  },
+  {
+    "code": "FPC",
+    "name": "Duke Energy Florida, Inc.",
+    "type": "authority",
+    "coordinates": null
+  },
+  {
+    "code": "SE",
+    "name": "Southeast",
+    "type": "region",
+    "coordinates": [
+      -85,
+      32
+    ]
+  },
+  {
+    "code": "AVRN",
+    "name": "Avangrid Renewables, LLC",
+    "type": "authority",
+    "coordinates": null
+  },
+  {
+    "code": "PJM",
+    "name": "PJM Interconnection, LLC",
+    "type": "authority",
+    "coordinates": null
+  },
+  {
+    "code": "YAD",
+    "name": "Alcoa Power Generating, Inc. - Yadkin Division",
+    "type": "authority",
+    "coordinates": null
+  },
+  {
+    "code": "IPCO",
+    "name": "Idaho Power Company",
+    "type": "authority",
+    "coordinates": null
+  },
+  {
+    "code": "NSB",
+    "name": "Utilities Commission of New Smyrna Beach",
+    "type": "authority",
+    "coordinates": null
+  },
+  {
+    "code": "SPA",
+    "name": "Southwestern Power Administration",
+    "type": "authority",
+    "coordinates": null
+  },
+  {
+    "code": "BPAT",
+    "name": "Bonneville Power Administration",
+    "type": "authority",
+    "coordinates": null
+  },
+  {
+    "code": "SOCO",
+    "name": "Southern Company Services, Inc. - Trans",
+    "type": "authority",
+    "coordinates": null
+  },
+  {
+    "code": "SRP",
+    "name": "Salt River Project Agricultural Improvement and Power District",
+    "type": "authority",
+    "coordinates": null
+  },
+  {
+    "code": "TVA",
+    "name": "Tennessee Valley Authority",
+    "type": "authority",
+    "coordinates": null
+  },
+  {
+    "code": "GRID",
+    "name": "Gridforce Energy Management, LLC",
+    "type": "authority",
+    "coordinates": null
+  },
+  {
+    "code": "PGE",
+    "name": "Portland General Electric Company",
+    "type": "authority",
+    "coordinates": null
+  },
+  {
+    "code": "TEN",
+    "name": "Tennessee",
+    "type": "region",
+    "coordinates": [
+      -86,
+      36
+    ]
+  },
+  {
+    "code": "IID",
+    "name": "Imperial Irrigation District",
+    "type": "authority",
+    "coordinates": null
+  },
+  {
+    "code": "DEAA",
+    "name": "Arlington Valley, LLC",
+    "type": "authority",
+    "coordinates": null
+  },
+  {
+    "code": "SC",
+    "name": "South Carolina Public Service Authority",
+    "type": "authority",
+    "coordinates": null
+  },
+  {
+    "code": "WACM",
+    "name": "Western Area Power Administration - Rocky Mountain Region",
+    "type": "authority",
+    "coordinates": null
+  },
+  {
+    "code": "CISO",
+    "name": "California Independent System Operator",
+    "type": "authority",
+    "coordinates": null
+  },
+  {
+    "code": "SWPP",
+    "name": "Southwest Power Pool",
+    "type": "authority",
+    "coordinates": null
+  },
+  {
+    "code": "CHPD",
+    "name": "Public Utility District No. 1 of Chelan County",
+    "type": "authority",
+    "coordinates": null
+  },
+  {
+    "code": "TPWR",
+    "name": "City of Tacoma, Department of Public Utilities, Light Division",
+    "type": "authority",
+    "coordinates": null
+  },
+  {
+    "code": "AZPS",
+    "name": "Arizona Public Service Company",
+    "type": "authority",
+    "coordinates": null
+  },
+  {
+    "code": "EPE",
+    "name": "El Paso Electric Company",
+    "type": "authority",
+    "coordinates": null
+  },
+  {
+    "code": "HST",
+    "name": "City of Homestead",
+    "type": "authority",
+    "coordinates": null
+  },
+  {
+    "code": "TEC",
+    "name": "Tampa Electric Company",
+    "type": "authority",
+    "coordinates": null
+  },
+  {
+    "code": "FPL",
+    "name": "Florida Power & Light Co.",
+    "type": "authority",
+    "coordinates": null
+  },
+  {
+    "code": "DOPD",
+    "name": "PUD No. 1 of Douglas County",
+    "type": "authority",
+    "coordinates": null
+  },
+  {
+    "code": "NY",
+    "name": "New York",
+    "type": "region",
+    "coordinates": [
+      -75,
+      43
+    ]
+  },
+  {
+    "code": "SCEG",
+    "name": "Dominion Energy South Carolina, Inc.",
+    "type": "authority",
+    "coordinates": null
+  },
+  {
+    "code": "MIDA",
+    "name": "Mid-Atlantic",
+    "type": "region",
+    "coordinates": [
+      -77,
+      39
+    ]
+  },
+  {
+    "code": "SEC",
+    "name": "Seminole Electric Cooperative",
+    "type": "authority",
+    "coordinates": null
+  },
+  {
+    "code": "DUK",
+    "name": "Duke Energy Carolinas",
+    "type": "authority",
+    "coordinates": null
+  },
+  {
+    "code": "SCL",
+    "name": "Seattle City Light",
+    "type": "authority",
+    "coordinates": null
+  },
+  {
+    "code": "PSEI",
+    "name": "Puget Sound Energy, Inc.",
+    "type": "authority",
+    "coordinates": null
+  },
+  {
+    "code": "PACE",
+    "name": "PacifiCorp East",
+    "type": "authority",
+    "coordinates": null
+  },
+  {
+    "code": "GVL",
+    "name": "Gainesville Regional Utilities",
+    "type": "authority",
+    "coordinates": null
+  },
+  {
+    "code": "GLHB",
+    "name": "GridLiance",
+    "type": "authority",
+    "coordinates": null
+  },
+  {
+    "code": "PNM",
+    "name": "Public Service Company of New Mexico",
+    "type": "authority",
+    "coordinates": null
+  },
+  {
+    "code": "AEC",
+    "name": "PowerSouth Energy Cooperative",
+    "type": "authority",
+    "coordinates": null
+  },
+  {
+    "code": "SWPW",
+    "name": "Southwest Power Pool West Balancing Authority Area",
+    "type": "authority",
+    "coordinates": null
+  }
+]

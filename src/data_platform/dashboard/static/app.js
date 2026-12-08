@@ -4,9 +4,10 @@ const $ = (id) => document.getElementById(id);
 const REFRESH_INTERVAL = 60000;
 const PAGE_SIZE = 100;
 const SCHEMA_LAYERS = ["bronze", "silver", "gold"];
-const SIDEBAR_DEFAULT_WIDTH = 280;
-const SIDEBAR_MIN_WIDTH = 220;
-const SIDEBAR_MAX_WIDTH = 480;
+const SIDEBAR_DEFAULT_WIDTH = 460;
+const SIDEBAR_MIN_WIDTH = 320;
+const SIDEBAR_MAX_WIDTH = 640;
+const SIDEBAR_STORAGE_KEY = "explorer-sidebar-width";
 let nextRefreshAt = Date.now() + REFRESH_INTERVAL;
 let refreshing = false;
 const state = {
@@ -35,7 +36,7 @@ let sidebarDrag = null;
 function toggleMobileTables(open) {
   sidebar.classList.toggle("mobile-open", open);
   $("mobile-tables").setAttribute("aria-expanded", String(open));
-  $("mobile-tables").textContent = open ? "Close" : "Tables";
+  $("mobile-tables").textContent = open ? "Close" : "Menu";
   document.querySelector("main").inert = open && mobileLayout.matches;
 }
 const mobileLayout = window.matchMedia("(max-width: 760px)");
@@ -54,7 +55,7 @@ $("mobile-tables").addEventListener("click", () => {
 });
 
 function sidebarMaxWidth() {
-  return Math.min(SIDEBAR_MAX_WIDTH, Math.floor(innerWidth * 0.4));
+  return Math.min(SIDEBAR_MAX_WIDTH, Math.floor(innerWidth * 0.45));
 }
 
 function setSidebarWidth(width, remember = true) {
@@ -64,7 +65,7 @@ function setSidebarWidth(width, remember = true) {
   document.documentElement.style.setProperty("--sidebar-width", `${width}px`);
   if (remember) {
     try {
-      localStorage.setItem("sidebar-width", String(width));
+      localStorage.setItem(SIDEBAR_STORAGE_KEY, String(width));
     } catch {
       /* Storage may be disabled. */
     }
@@ -82,7 +83,7 @@ function updateSidebarHandle() {
 }
 
 try {
-  const saved = Number(localStorage.getItem("sidebar-width"));
+  const saved = Number(localStorage.getItem(SIDEBAR_STORAGE_KEY));
   if (
     Number.isFinite(saved) &&
     saved >= SIDEBAR_MIN_WIDTH &&
@@ -134,7 +135,14 @@ sidebarResizer.addEventListener("keydown", (event) => {
   }
 });
 
+function showTable(show) {
+  $("explorer-empty").hidden = show;
+  $("data-panel").hidden = !show;
+  if (show) grid.redraw(true);
+}
+
 function notice(message, error = false) {
+  if (!state.selected && message) $("explorer-empty").textContent = message;
   $("notice").textContent = message;
   $("notice").classList.toggle("error", error);
   $("notice").hidden = !message;
@@ -448,6 +456,7 @@ function createRelationButton(relation) {
   const button = document.createElement("button");
   button.type = "button";
   button.className = "relation-link";
+  button.title = `${relation.schema}.${relation.name}`;
   button.id = `relation-${JSON.stringify([relation.schema, relation.name])}`;
   const active =
     state.selected?.schema === relation.schema &&
@@ -555,6 +564,7 @@ async function discover() {
   ) {
     state.revision++;
     state.selected = null;
+    showTable(false);
     state.columnKey = "";
     state.columns = [];
     grid.clearData();
@@ -564,13 +574,14 @@ async function discover() {
     );
   }
   if (!state.selected && data.relations.length) {
-    // Prefer a current analytics view for the first visit.
-    const initial =
-      data.relations.find(
-        (item) =>
-          item.schema === data.schemas[2] && item.name.endsWith("_latest"),
-      ) || data.relations[0];
-    selectRelation(initial);
+    // Explicit table links may select a relation; ordinary visits stay empty.
+    const requested = new URLSearchParams(location.search);
+    const initial = data.relations.find(
+      (item) =>
+        (!requested.get("schema") || item.schema === requested.get("schema")) &&
+        item.name === requested.get("table"),
+    );
+    if (initial) selectRelation(initial);
   } else if (!data.relations.length) {
     notice(
       "No relations yet. Run the ingestion pipeline to populate the warehouse.",
@@ -585,6 +596,7 @@ function selectRelation(relation) {
     if (browsing) $("mobile-tables").focus();
   }
   state.selected = relation;
+  showTable(true);
   state.sourceOpen[relation.source] = true;
   state.page = 1;
   state.sort = null;
@@ -605,6 +617,20 @@ function selectRelation(relation) {
   $("column-menu").open = false;
   grid.clearData();
   renderRelations();
+  const requested = new URLSearchParams(location.search);
+  const requestedHour = new Date(requested.get("delivery_hour") || "");
+  if (
+    relation.name === requested.get("table") &&
+    !Number.isNaN(requestedHour.getTime())
+  ) {
+    // Exact filters compare PostgreSQL's UTC text representation.
+    const value = requestedHour
+      .toISOString()
+      .replace("T", " ")
+      .replace(".000Z", "+00");
+    state.headerFilters.delivery_hour = [JSON.stringify(value)];
+    $("clear-filters").disabled = false;
+  }
   loadPage();
 }
 

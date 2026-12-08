@@ -20,7 +20,7 @@ dbt = ["dbt-core==1.12.7", "dbt-postgres==1.11.0"]
 where = ["src"]
 
 [tool.setuptools.package-data]
-"data_platform.dashboard" = ["static/*", "static/vendor/*"]
+"data_platform.dashboard" = ["static/*", "static/vendor/*", "static/analytics/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

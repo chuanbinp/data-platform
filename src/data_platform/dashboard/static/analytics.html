@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      name="description"
+      content="NYC electricity markets, the US grid, and New York weather — with point-in-time energy research."
+    />
+    <title>Energy Analytics · Alt Data Platform</title>
+    <link rel="icon" href="/static/favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/static/style.css" />
+    <link rel="stylesheet" href="/static/analytics/analytics.css" />
+    <script defer src="/static/vendor/echarts.min.js"></script>
+    <script type="module" src="/static/analytics/app.js"></script>
+  </head>
+  <body class="analytics-body">
+    <aside class="analytics-nav platform-sidebar">
+      <a class="brand" href="/" aria-label="Alt Data Platform home"
+        ><img
+          class="brand-mark"
+          src="/static/favicon.svg"
+          alt=""
+          width="36"
+          height="36"
+        /><span>Alt Data Platform<small>ENERGY DATA WAREHOUSE</small></span></a
+      >
+      <button
+        id="nav-toggle"
+        class="sidebar-menu-toggle"
+        type="button"
+        aria-expanded="false"
+        aria-controls="analytics-links"
+      >
+        Menu
+      </button>
+      <nav
+        class="platform-links"
+        id="analytics-links"
+        aria-label="Main navigation"
+      >
+        <a href="/" data-view="overview"
+          ><span aria-hidden="true">◫</span> Overview</a
+        >
+        <a href="/analytics/grid" data-view="grid"
+          ><span aria-hidden="true">◎</span> USA Grid</a
+        >
+        <a href="/analytics/weather" data-view="weather"
+          ><span aria-hidden="true">☀</span> NY Weather</a
+        >
+        <div class="research-nav-section">
+          <a href="/analytics/market?section=research" data-view="market"
+            ><span aria-hidden="true">↗</span> Research</a
+          >
+          <div class="research-subnav" role="group" aria-label="Research pages">
+            <a
+              id="section-research"
+              href="/analytics/market?section=research"
+              data-research-section="research"
+              >Spread</a
+            >
+            <a
+              id="section-seasonality"
+              href="/analytics/market?section=seasonality"
+              data-research-section="seasonality"
+              >Seasonality</a
+            >
+            <a
+              id="section-data"
+              href="/analytics/market?section=data"
+              data-research-section="data"
+              >Point in time data</a
+            >
+            <a
+              id="section-guide"
+              href="/analytics/market?section=guide"
+              data-research-section="guide"
+              >Research guide</a
+            >
+          </div>
+        </div>
+        <a href="/explorer"><span aria-hidden="true">▤</span> Data Explorer</a>
+      </nav>
+      <footer class="sidebar-footer analytics-nav-footer">
+        <div class="access-info">
+          <span class="lock-icon" aria-hidden="true">▣</span>
+          <div>Read-only access</div>
+        </div>
+      </footer>
+    </aside>
+    <main class="analytics-main">
+      <header class="analytics-header">
+        <div class="analytics-heading">
+          <div class="eyebrow">ENERGY DATA WAREHOUSE</div>
+          <h1 id="page-title">Energy overview</h1>
+          <div
+            id="analytics-status"
+            class="analytics-status"
+            role="status"
+            aria-live="polite"
+          >
+            Loading warehouse snapshot…
+          </div>
+        </div>
+        <div class="header-tools">
+          <label class="history-control">
+            <span>History period</span>
+            <select id="period">
+              <option value="24">24 hours</option>
+              <option value="168" selected>7 days</option>
+              <option value="720">30 days</option>
+              <option value="2160">90 days</option>
+            </select>
+          </label>
+          <div id="display-settings" class="display-settings" data-open="false">
+            <button
+              id="settings-toggle"
+              type="button"
+              aria-expanded="false"
+              aria-controls="display-options"
+            >
+              Settings
+            </button>
+            <div id="display-options" class="display-options">
+              <label
+                ><span>Time zone</span
+                ><select id="timezone">
+                  <option value="America/New_York">New York</option>
+                  <option value="UTC">UTC</option></select
+                ><small>All timestamps and chart axes</small></label
+              >
+              <label
+                ><span>Temperature</span
+                ><select id="temperature-unit">
+                  <option value="f">°F</option>
+                  <option value="c">°C</option></select
+                ><small>Weather maps, cards and charts</small></label
+              >
+            </div>
+          </div>
+          <div class="analytics-refresh-controls">
+            <button
+              id="pause-updates"
+              type="button"
+              aria-pressed="false"
+              aria-label="Pause updates"
+              title="Pause updates"
+            >
+              <svg
+                class="button-icon"
+                width="16"
+                height="16"
+                viewBox="0 0 24 24"
+                fill="currentColor"
+                aria-hidden="true"
+                focusable="false"
+              >
+                <path d="M6 4h4v16H6z M14 4h4v16h-4z" />
+              </svg>
+              <span class="button-label">Pause</span>
+            </button>
+            <button
+              id="refresh-analytics"
+              class="primary"
+              type="button"
+              aria-label="Refresh"
+              title="Refresh"
+            >
+              <span class="button-icon" aria-hidden="true">↻</span>
+              <span class="button-label">Refresh</span>
+            </button>
+          </div>
+          <span
+            id="analytics-refresh-status"
+            role="timer"
+            aria-live="off"
+            aria-label="Automatic refresh countdown"
+            >Refresh in 60s</span
+          >
+        </div>
+      </header>
+      <div id="analytics-content" aria-busy="true"></div>
+    </main>
+  </body>
+</html>

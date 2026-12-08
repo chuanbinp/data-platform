@@ -136,9 +136,10 @@ def main():
                     sql.Identifier(database)
                 )
             )
-        # CREATE permits schemas inside the warehouse, never new databases.
+        # CREATE permits schemas, not databases. Concurrent materialized-view
+        # refreshes also need TEMPORARY for their internal working tables.
         for database, user, privileges in (
-            (warehouse, writer, "CONNECT, CREATE"),
+            (warehouse, writer, "CONNECT, CREATE, TEMPORARY"),
             ("airflow", airflow, "CONNECT, TEMPORARY"),
         ):
             connection.execute(

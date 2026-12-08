@@ -18,6 +18,7 @@ from psycopg.rows import dict_row
 from psycopg_pool import ConnectionPool, PoolTimeout, TooManyRequests
 
 from data_platform.dashboard import SOURCES, relation_source, schemas
+from data_platform.dashboard.analytics import make_router
 from data_platform.dashboard.security import ApiLimits, RequestBounds
 
 logger = logging.getLogger(__name__)
@@ -102,6 +103,10 @@ async def response_headers(request: Request, call_next):
     )
     if request.url.path.startswith("/api/"):
         response.headers["Cache-Control"] = "no-store"
+    elif request.url.path.startswith("/static/") and request.url.path.endswith(
+        (".js", ".css")
+    ):
+        response.headers["Cache-Control"] = "no-cache"
     return response
 
 
@@ -197,7 +202,9 @@ def relations():
         ).fetchall()
     return {
         "schemas": schemas(),
-        "sources": [{"id": source["id"], "label": source["label"]} for source in SOURCES],
+        "sources": [
+            {"id": source["id"], "label": source["label"]} for source in SOURCES
+        ],
         "relations": [dict(row, source=relation_source(row["name"])) for row in rows],
     }
 
@@ -294,9 +301,9 @@ def sort_order(metadata, sort, direction, schema):
         expression = sql.Identifier(column)
         if column_types[column] == "json":
             expression = sql.SQL("{}::jsonb").format(expression)
-        clauses.append(sql.SQL("{} {} NULLS LAST").format(
-            expression, sql.SQL(direction.upper())
-        ))
+        clauses.append(
+            sql.SQL("{} {} NULLS LAST").format(expression, sql.SQL(direction.upper()))
+        )
     clauses.append(sql.SQL("to_jsonb(t)::text ASC"))
     return sql.SQL(", ").join(clauses), {
         "column": columns[0] if columns else None,
@@ -318,7 +325,9 @@ def rows(
     match_value: list[str] = Query(default=[], max_length=500),
 ):
     if (page - 1) * page_size > 10_000:
-        raise HTTPException(422, "Pagination limit reached. Narrow your filters to see more records.")
+        raise HTTPException(
+            422, "Pagination limit reached. Narrow your filters to see more records."
+        )
     with app.state.pool.connection() as connection:
         metadata = relation(connection, schema, table)
         names = {column["name"] for column in metadata}
@@ -345,9 +354,21 @@ def rows(
     )
 
 
-@app.get("/")
+app.include_router(make_router(encode))
+
+
+@app.get("/explorer")
 def index():
     return FileResponse(STATIC / "index.html")
+
+
+@app.get("/")
+@app.get("/analytics")
+@app.get("/analytics/market")
+@app.get("/analytics/grid")
+@app.get("/analytics/weather")
+def analytics_index():
+    return FileResponse(STATIC / "analytics.html")
 
 
 app.mount("/static", StaticFiles(directory=STATIC), name="static")

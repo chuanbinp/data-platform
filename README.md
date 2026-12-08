@@ -6,27 +6,37 @@ wholesale power prices, preserving captured revisions. Researchers can query
 the versions collected by a historical cutoff and reproduce their inputs even
 after providers revise the data.
 
+A read-only analytics dashboard connects NYC prices with US grid conditions,
+New York weather, and engineered research signals. Follow a market move from its
+headline number to the inputs available at the historical decision time.
+
 The platform follows data engineering best practices, including transactional
 loads that are safe to retry, dbt data quality checks, PostgreSQL integration
 tests, and automated backups with tested restores.
 
-![Point-in-time](https://img.shields.io/badge/Point--in--time-1D4ED8?style=for-the-badge)
-![Vintage-aware](https://img.shields.io/badge/Vintage--aware-0F766E?style=for-the-badge)
-![Extensible](https://img.shields.io/badge/Extensible-334155?style=for-the-badge)
-![Production-grade](https://img.shields.io/badge/Production--grade-334155?style=for-the-badge)
-![Research-driven](https://img.shields.io/badge/Research--driven-334155?style=for-the-badge)
+![Point-in-time](https://img.shields.io/badge/Point--in--time-1D4ED8?style=flat-square)
+![Vintage-aware](https://img.shields.io/badge/Vintage--aware-0F766E?style=flat-square)
+![Extensible](https://img.shields.io/badge/Extensible-334155?style=flat-square)
+![Production-grade](https://img.shields.io/badge/Production--grade-334155?style=flat-square)
+![Research-driven](https://img.shields.io/badge/Research--driven-334155?style=flat-square)
 
-[**Open the live data explorer ↗** · https://dataplatform.chuanbinphoe.site/](https://dataplatform.chuanbinphoe.site/)
+Deployed at: [https://dataplatform.chuanbinphoe.site/](https://dataplatform.chuanbinphoe.site/)   
+
+[![Open analytics dashboard](docs/assets/buttons/analytics-dashboard.svg)](https://dataplatform.chuanbinphoe.site/)
+[![Data Explorer](docs/assets/buttons/data-explorer.svg)](https://dataplatform.chuanbinphoe.site/explorer)
+[![Dashboard walkthrough](docs/assets/buttons/dashboard-walkthrough.svg)](docs/analytics.md)
+
 
 <a href="https://dataplatform.chuanbinphoe.site/">
-  <img src="docs/screenshots/live-data-explorer.png" width="520" alt="Preview shows the Alt Data Platform.">
+  <img src="docs/screenshots/analytics-overview.png" width="1200" alt="Energy overview with NYC prices, 24-hour metric trends, regional grid demand, New York weather and forecast changes.">
 </a>
 
-*Local preview with public NYISO data.*
+*Local dashboard screenshots use collected data. Values change as sources update.*
 
 ## Contents
 
 - [Key Features](#key-features)
+- [Analytics dashboard](#analytics-dashboard)
 - [Architecture](#architecture)
   - [Tech stack](#tech-stack)
   - [Production topology, Docker networks, and storage](#production-topology-docker-networks-and-storage)
@@ -52,7 +62,43 @@ tests, and automated backups with tested restores.
 | **Reliable&nbsp;Data&nbsp;Ingestion** | Run scheduled, transactional, idempotent loads with incremental updates and source-specific backfills. |
 | **Research-Ready&nbsp;Data&nbsp;Models** | PostgreSQL and dbt organize grid data, weather, and wholesale prices across Bronze, Silver, and Gold. |
 | **Production-Grade&nbsp;Infrastructure** | CI/CD, PostgreSQL integration tests, and tested recovery support a private Google Cloud deployment with isolated networks and automated backups. |
+| **Energy&nbsp;Analytics&nbsp;Dashboard** | Explore NYC price spreads, regional electricity and weather, investigate engineered signals, and inspect the evidence available at each cutoff. |
 | **Interactive&nbsp;Data&nbsp;Explorer** | Browse, filter, and sort all three warehouse layers through a live, read-only interface. |
+
+## Analytics dashboard
+
+Start with the market picture, then follow the question that interests you:
+
+| View | What you can learn |
+| --- | --- |
+| **Overview** | How NYC prices and spreads are moving, how demand is changing, and NYISO’s share of Lower 48 demand. |
+| **USA Grid** | Where regional demand and interchange differ, and how an area’s demand compares with its forecast, prior day and generation mix. |
+| **NY Weather** | How conditions differ across five New York cities, with observations and the next 48 hours of forecasts. |
+| **Research** | How engineered changes and forecast surprises relate to spread, direction and large deviations; when hourly and weekday patterns appear. |
+| **Point in time data** | Which inputs and forecasts were available before delivery, with a path to the underlying warehouse records. |
+
+Research inputs must be known **30 minutes before delivery**. Explore individual
+hours, highlight extreme spreads, compare source lags, and zoom into relationships.
+These are exploratory analyses; predictive performance remains a research question.
+
+![Research view with NYC market outcomes, engineered price changes and highlighted large positive and negative spreads.](docs/screenshots/analytics-spread.png)
+
+| USA Grid | NY Weather |
+| --- | --- |
+| ![Regional interchange map and rankings alongside demand, fuel mix and supply-flow charts.](docs/screenshots/analytics-usa-grid.png) | ![Five-city station map, weather history and city observations alongside forecasts.](docs/screenshots/analytics-weather.png) |
+
+The views adapt to mobile and refresh every 60 seconds. Historical charts support
+24-hour, 7-day, 30-day and 90-day windows; headline mini trends stay fixed at 24 hours.
+Source timestamps and missing values remain visible, and all access is read-only.
+
+[See the dashboard walkthrough and more screenshots →](docs/analytics.md)
+
+### Data Explorer
+
+[Open Data Explorer](https://dataplatform.chuanbinphoe.site/explorer) to browse,
+filter and sort the warehouse records behind the analytics.
+
+![Data Explorer showing warehouse tables, filters and collected records in a read-only interface.](docs/screenshots/live-data-explorer.png)
 
 ## Architecture
 
@@ -68,10 +114,10 @@ flowchart LR
         clients --> ingest["Shared downloader + transactional ingestor"]
         ingest --> bronze[("Postgres · Bronze revisions")]
         bronze --> silver["Silver · typed views"]
-        silver --> gold["Gold · history views"]
+        silver --> gold["Gold · history + research snapshot"]
         dbt -. defines / tests .-> silver
         dbt -. defines / tests .-> gold
-        bronze --> explorer["FastAPI · read-only explorer"]
+        bronze --> explorer["FastAPI · analytics + explorer"]
         silver --> explorer
         gold --> explorer
     end
@@ -82,11 +128,13 @@ flowchart LR
     edge --> visitor["Visitors"]
 ```
 
-Bronze stores source revisions. Silver normalizes types and units, and Gold
-exposes version history for as-of queries. Both are views over committed records.
+Bronze stores source revisions. Silver normalizes types and units. Gold exposes
+version history for as-of queries and a research snapshot joining eligible inputs
+with market outcomes.
 
-Cloudflare Tunnel serves the public explorer. Administrators reach Airflow and
-PostgreSQL through Google Cloud Identity-Aware Proxy (IAP).
+Cloudflare Tunnel serves the public analytics dashboard and Data Explorer.
+Administrators reach Airflow and PostgreSQL through Google Cloud Identity-Aware
+Proxy (IAP).
 
 ### Tech stack
 
@@ -95,6 +143,7 @@ PostgreSQL through Google Cloud Identity-Aware Proxy (IAP).
 ![dbt](https://img.shields.io/badge/dbt-FF694B?style=flat-square&logo=dbt&logoColor=white)
 ![PostgreSQL 17](https://img.shields.io/badge/PostgreSQL_17-4169E1?style=flat-square&logo=postgresql&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-009688?style=flat-square&logo=fastapi&logoColor=white)
+![ECharts](https://img.shields.io/badge/ECharts-AA344D?style=flat-square)
 ![Tabulator](https://img.shields.io/badge/Tabulator-2563EB?style=flat-square)
 ![Docker Compose](https://img.shields.io/badge/Docker_Compose-2496ED?style=flat-square&logo=docker&logoColor=white)
 ![Cloudflare Tunnel](https://img.shields.io/badge/Cloudflare_Tunnel-F38020?style=flat-square&logo=cloudflare&logoColor=white)
@@ -105,7 +154,7 @@ PostgreSQL through Google Cloud Identity-Aware Proxy (IAP).
 | Collect and load data | Python, HTTPX, psycopg |
 | Schedule and transform | Apache Airflow with LocalExecutor, dbt |
 | Store records and revision history | PostgreSQL 17 |
-| Serve the public explorer | FastAPI, Tabulator, Cloudflare Tunnel |
+| Serve analytics and data exploration | FastAPI, ECharts, Tabulator, Cloudflare Tunnel |
 | Build, test, and deploy | Docker Compose, GitHub Actions, Google Cloud |
 
 ### Production topology, Docker networks, and storage
@@ -122,7 +171,7 @@ flowchart TB
     subgraph vm["GOOGLE CLOUD VM · Private IP only"]
         subgraph services["DOCKER COMPOSE · Application services"]
             connector["cloudflared<br/>Outbound tunnel connector"]
-            dashboard["DATA EXPLORER<br/>FastAPI + Tabulator · :8080"]
+            dashboard["ANALYTICS + DATA EXPLORER<br/>FastAPI · ECharts · Tabulator · :8080"]
             api["AIRFLOW UI / API<br/>Container :8080 · host 127.0.0.1:8000"]
             scheduler["AIRFLOW SCHEDULER<br/>LocalExecutor · Python + dbt tasks"]
             processor["AIRFLOW DAG PROCESSOR<br/>Discover and serialize DAGs"]
@@ -332,11 +381,12 @@ from the repository root.
 
 3. **Collect your first data.** Open [Airflow](http://localhost:8000) and sign in
    with `AIRFLOW_ADMIN_USERNAME` and `AIRFLOW_ADMIN_PASSWORD` from `.env`.
-   Enable and trigger `nws_ingestion`. Enable and trigger `eia930_ingestion`
-   if you set an EIA key.
-4. **Explore the results.** After the DAG run succeeds, open the [data explorer](http://localhost:8080)
-   and select a Gold history view. The Airflow task logs show what happened
-   during the run.
+   Enable and trigger `nyiso_ingestion` and `nws_ingestion`. Enable
+   `eia930_ingestion` if you set an EIA key.
+4. **Explore the results.** Open [energy analytics](http://localhost:8080) for
+   prices, grid conditions, weather and research. Use the
+   [Data Explorer](http://localhost:8080/explorer) to inspect tables and history
+   views. Airflow task logs show what happened during each run.
 
 <details>
 <summary>Local ports, troubleshooting, and manual dbt commands</summary>
@@ -345,7 +395,8 @@ from the repository root.
 | --- | --- |
 | Airflow | `localhost:8000` |
 | PostgreSQL | `127.0.0.1:5000`, database `warehouse`, credentials from `.env` |
-| Data explorer | `localhost:8080` |
+| Analytics dashboard | `localhost:8080` |
+| Data Explorer | `localhost:8080/explorer` |
 
 Use `docker compose ps` to check service status and
 `docker compose logs --tail=50` to see startup errors. Ports and schemas are
@@ -450,6 +501,7 @@ flowchart LR
 | HTTP and source clients | Retries, backoff, configuration, pagination, NYISO CSV and ZIP parsing, timestamp handling, and invalid responses |
 | Ingestion unit and integration tests | CLI configuration, schema creation, transactional rollback, retry idempotency, concurrent loads, and revision history |
 | dbt integration | Silver and Gold builds, source validation, types and units, and point-in-time revision queries |
+| Analytics | Cutoff-safe engineered signals, lag alignment, bounded history windows, matched-hour demand shares, and snapshot inspection |
 | Explorer and API security | Browsing, filtering, pagination, numeric precision, read-only grants, rate limits, request bounds, and trusted proxy headers |
 | Docker Compose configuration | Network isolation, local port bindings, baked images, volume overrides, and health probes |
 | Backup, recovery, and deploy scripts | With mocked services, check retention, failure handling, volume swap and undo, and deployment safeguards |
@@ -555,7 +607,7 @@ used for each feature and evaluation label.
 1. Compare zero-spread and recent-spread baselines with market, grid, and weather
    features on held-out dates. Use backfilled prices to verify labels and live
    vintages to evaluate point-in-time features.
-2. Publish an analytical overview, revision history, and domain quality checks.
+2. Extend revision analysis across longer histories and market conditions.
 3. Simulate hypothetical spread exposure with held-out predictions and stated assumptions.
 
 Benchmark changed-only storage against full snapshots using the same poll
@@ -564,6 +616,8 @@ latency, coverage dates, and scheduled-run success rate.
 
 ## Reference guides
 
+- [Energy analytics](docs/analytics.md) for a user walkthrough and screenshots.
+- [Analytics developer reference](docs/analytics-development.md) for APIs and local checks.
 - [Platform guide](docs/platform-guide.md) for the standalone technical reference.
 - [GCP deployment](docs/deployment.md) for setup and rollback.
 - [Backups and recovery](docs/backups.md) for retention, restore, and volume swaps.
