@@ -68,8 +68,10 @@ input {
   font-size: 0.875rem;
 }
 .sidebar {
-  width: clamp(220px, var(--sidebar-width, 280px), min(480px, 40vw));
+  width: clamp(320px, var(--sidebar-width, 460px), min(640px, 45vw));
   flex-shrink: 0;
+}
+.platform-sidebar {
   background: var(--nav);
   color: #e4ebf4;
   display: flex;
@@ -78,7 +80,7 @@ input {
   min-height: 0;
   position: sticky;
   top: 0;
-  padding: 1.8rem 1rem 1rem;
+  padding: 24px 16px;
 }
 #sidebar-resizer {
   position: absolute;
@@ -101,28 +103,60 @@ input {
 .brand {
   display: flex;
   align-items: center;
-  gap: 0.8rem;
+  gap: 10px;
   text-decoration: none;
   color: white;
   padding: 0 0.6rem;
-  font-size: 1.15rem;
+  font-size: 15px;
   font-weight: 650;
   letter-spacing: -0.025em;
-  margin-bottom: 1.5rem;
+  margin-bottom: 24px;
 }
 .brand small {
   display: block;
-  font-size: 0.625rem;
-  letter-spacing: 0.16em;
+  font-size: 8px;
+  letter-spacing: 0.13em;
+  white-space: nowrap;
   font-weight: 500;
   color: #8e9db0;
   margin-top: 0.45rem;
 }
 .brand-mark {
   display: block;
-  width: 40px;
-  height: 40px;
+  width: 36px;
+  height: 36px;
   flex-shrink: 0;
+}
+.platform-links {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 20px;
+  flex-shrink: 0;
+}
+.platform-links a {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 10px 12px;
+  border-radius: 7px;
+  color: #b7c6d8;
+  font-size: 13px;
+  text-decoration: none;
+}
+.platform-links a span {
+  width: 20px;
+  text-align: center;
+  font-size: 18px;
+}
+.platform-links a:hover {
+  background: #ffffff0b;
+  color: white;
+}
+.platform-links a[aria-current] {
+  background: #087f7036;
+  color: #8ce1ce;
+  box-shadow: inset 3px 0 #46bba6;
 }
 .search-label {
   font-size: 0.75rem;
@@ -229,14 +263,14 @@ input {
   display: flex;
   gap: 0.6rem;
   text-align: left;
-  white-space: normal;
+  white-space: nowrap;
   background: none;
   border: 1px solid transparent;
   color: #9eafc3;
   padding: 0.65rem 0.7rem;
-  font-size: 0.875rem;
+  font-size: 13px;
   line-height: 1.45;
-  align-items: flex-start;
+  align-items: center;
   border-radius: 6px;
   margin: 0.15rem 0;
 }
@@ -245,7 +279,9 @@ input {
   flex-shrink: 0;
 }
 .relation-link .relation-name {
-  overflow-wrap: anywhere;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   min-width: 0;
 }
 .relation-link:hover {
@@ -254,16 +290,18 @@ input {
   color: #e7f7f2;
 }
 .relation-link.active {
-  background: #163c3c;
-  color: #9fe7d5;
-  border-color: #27554f;
+  background: #087f7036;
+  color: #8ce1ce;
+  border-color: transparent;
+  box-shadow: inset 3px 0 #46bba6;
 }
 .relation-link.active .relation-symbol {
   color: #72d4bb;
 }
 .sidebar-footer {
-  margin: 0.8rem 0.4rem 0;
+  margin: auto 0.4rem 0;
   padding-top: 1rem;
+  flex-shrink: 0;
   border-top: 1px solid #2a3748;
   font-size: 0.875rem;
   color: #b3c3d5;
@@ -707,7 +745,7 @@ summary::-webkit-details-marker {
   line-height: 1.5;
 }
 
-#mobile-tables {
+.sidebar-menu-toggle {
   display: none;
 }
 
@@ -730,18 +768,40 @@ summary::-webkit-details-marker {
   .sidebar nav {
     display: none;
   }
-  .sidebar {
-    position: relative;
+  .platform-sidebar {
     width: 100%;
     height: 64px;
     padding: 10px 16px;
+    flex-shrink: 0;
+    z-index: 20;
+  }
+  .platform-links {
+    display: none;
+  }
+  .analytics-nav .platform-links.open {
+    display: grid;
+    position: absolute;
+    top: 100%;
+    left: 0;
+    right: 0;
+    margin: 0;
+    padding: 10px;
+    background: var(--nav);
+    border-top: 1px solid #ffffff15;
+  }
+  .sidebar.mobile-open .platform-links {
+    display: grid;
+    overflow: visible;
+    flex: 0 0 auto;
+    margin-top: 16px;
   }
   .brand {
     min-height: 44px;
     padding: 0 80px 0 0;
-    font-size: 1rem;
+    font-size: 15px;
+    margin: 0;
   }
-  #mobile-tables {
+  .sidebar-menu-toggle {
     display: block;
     position: absolute;
     top: 10px;
@@ -762,7 +822,7 @@ summary::-webkit-details-marker {
     margin: 16px 0;
     width: 100%;
   }
-  .sidebar.mobile-open nav {
+  .sidebar.mobile-open #relations {
     display: block;
     overflow-y: auto;
     flex: 1;
@@ -888,7 +948,7 @@ summary::-webkit-details-marker {
     max-height: 40dvh;
     overflow-y: auto;
   }
-  button:not(#pause):not(#refresh),
+  button:not(#pause):not(#refresh):not(#pause-updates):not(#refresh-analytics),
   summary,
   .header-value-filter {
     min-height: 44px;
@@ -930,9 +990,50 @@ summary::-webkit-details-marker {
     padding: 0.6rem 1rem;
   }
 }
-@media (min-width: 761px) and (max-width: 1100px) {
-  .sidebar {
-    padding-left: 0.7rem;
-    padding-right: 0.7rem;
+
+/* Keep the Explorer landing page focused on choosing a table. */
+.explorer-empty {
+  flex: 1;
+  display: grid;
+  place-content: center;
+  margin: 0;
+  padding: 24px;
+  text-align: center;
+  color: var(--muted);
+  font-size: 16px;
+}
+.explorer-empty[hidden],
+.data-panel[hidden] {
+  display: none;
+}
+@media (max-width: 760px) {
+  main:has(.explorer-empty:not([hidden])) {
+    min-height: calc(100dvh - 64px);
+  }
+}
+
+/* Research destinations share the same sidebar in analytics and the explorer. */
+.research-subnav {
+  display: grid;
+  gap: 2px;
+  margin: 2px 0 4px 22px;
+  padding-left: 8px;
+  border-left: 1px solid #ffffff18;
+}
+.platform-links .research-subnav a {
+  min-height: 32px;
+  padding: 7px 12px;
+  font-size: 12px;
+}
+.platform-links a.active-section {
+  color: #8ce1ce;
+}
+@media (max-width: 760px) {
+  .platform-links .research-subnav a {
+    min-height: 44px;
+  }
+  .analytics-nav .platform-links.open {
+    max-height: calc(100dvh - 64px);
+    overflow-y: auto;
   }
 }

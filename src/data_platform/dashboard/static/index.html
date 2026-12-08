@@ -11,17 +11,26 @@
     <link rel="canonical" href="https://dataplatform.chuanbinphoe.site/" />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Alt Data Platform" />
-    <meta property="og:title" content="Alt Data Platform · Energy Data Warehouse" />
+    <meta
+      property="og:title"
+      content="Alt Data Platform · Energy Data Warehouse"
+    />
     <meta
       property="og:description"
       content="A reusable data platform with Python, Airflow, dbt, and Postgres. Currently ingests EIA-930 electricity data, preserves point-in-time history, and serves a live read-only dashboard."
     />
     <meta property="og:url" content="https://dataplatform.chuanbinphoe.site/" />
-    <meta property="og:image" content="https://dataplatform.chuanbinphoe.site/static/social-preview.png" />
+    <meta
+      property="og:image"
+      content="https://dataplatform.chuanbinphoe.site/static/social-preview.png"
+    />
     <meta property="og:image:type" content="image/png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
-    <meta property="og:image:alt" content="Data Platform logo and project name." />
+    <meta
+      property="og:image:alt"
+      content="Data Platform logo and project name."
+    />
     <link rel="icon" type="image/svg+xml" href="/static/favicon.svg" />
     <link rel="stylesheet" href="/static/vendor/tabulator.min.css" />
     <link rel="stylesheet" href="/static/style.css" />
@@ -29,12 +38,71 @@
     <script defer src="/static/app.js"></script>
   </head>
   <body>
-    <aside class="sidebar">
+    <aside class="sidebar platform-sidebar">
       <a class="brand" href="/" aria-label="Alt Data Platform home"
-        ><img class="brand-mark" src="/static/favicon.svg" alt="" width="40" height="40" />
+        ><img
+          class="brand-mark"
+          src="/static/favicon.svg"
+          alt=""
+          width="36"
+          height="36"
+        />
         <span>Alt Data Platform<small>ENERGY DATA WAREHOUSE</small></span></a
       >
-      <button id="mobile-tables" type="button" aria-expanded="false" aria-controls="relation-search relations">Tables</button>
+      <button
+        id="mobile-tables"
+        class="sidebar-menu-toggle"
+        type="button"
+        aria-expanded="false"
+        aria-controls="explorer-links relation-search relations"
+      >
+        Menu
+      </button>
+      <nav
+        id="explorer-links"
+        class="platform-links"
+        aria-label="Main navigation"
+      >
+        <a href="/"><span aria-hidden="true">◫</span> Overview</a>
+        <a href="/analytics/grid"><span aria-hidden="true">◎</span> USA Grid</a>
+        <a href="/analytics/weather"
+          ><span aria-hidden="true">☀</span> NY Weather</a
+        >
+        <div class="research-nav-section">
+          <a href="/analytics/market?section=research" data-view="market"
+            ><span aria-hidden="true">↗</span> Research</a
+          >
+          <div class="research-subnav" role="group" aria-label="Research pages">
+            <a
+              id="section-research"
+              href="/analytics/market?section=research"
+              data-research-section="research"
+              >Spread</a
+            >
+            <a
+              id="section-seasonality"
+              href="/analytics/market?section=seasonality"
+              data-research-section="seasonality"
+              >Seasonality</a
+            >
+            <a
+              id="section-data"
+              href="/analytics/market?section=data"
+              data-research-section="data"
+              >Point in time data</a
+            >
+            <a
+              id="section-guide"
+              href="/analytics/market?section=guide"
+              data-research-section="guide"
+              >Research guide</a
+            >
+          </div>
+        </div>
+        <a href="/explorer" aria-current="page"
+          ><span aria-hidden="true">▤</span> Data Explorer</a
+        >
+      </nav>
       <label class="search-label" for="relation-search">Find a relation</label>
       <input
         id="relation-search"
@@ -60,15 +128,23 @@
         tabindex="0"
         aria-label="Resize sidebar"
         aria-orientation="vertical"
-        aria-valuemin="220"
-        aria-valuemax="480"
-        aria-valuenow="280"
+        aria-valuemin="320"
+        aria-valuemax="640"
+        aria-valuenow="460"
         title="Drag to resize. Use arrow keys, or double-click to reset."
       ></div>
     </aside>
 
     <main>
-      <section class="data-panel" aria-labelledby="relation-title">
+      <p id="explorer-empty" class="explorer-empty" role="status">
+        Select a table from the navigation bar.
+      </p>
+      <section
+        id="data-panel"
+        class="data-panel"
+        aria-labelledby="relation-title"
+        hidden
+      >
         <header class="relation-heading">
           <div class="relation-info">
             <div class="relation-path">
@@ -84,7 +160,12 @@
             <h1 id="relation-title">Select a table or view</h1>
           </div>
           <div class="relation-controls">
-            <div class="utc-clock" role="timer" aria-live="off" aria-label="Current UTC time">
+            <div
+              class="utc-clock"
+              role="timer"
+              aria-live="off"
+              aria-label="Current UTC time"
+            >
               <span class="utc-label">UTC</span>
               <time id="utc-time"></time>
             </div>
@@ -96,13 +177,33 @@
                 aria-label="Automatic refresh countdown"
                 >Refresh in 60s</span
               >
-              <button id="pause" type="button" aria-pressed="false" aria-label="Pause updates" title="Pause updates">
-                <svg class="button-icon" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false">
+              <button
+                id="pause"
+                type="button"
+                aria-pressed="false"
+                aria-label="Pause updates"
+                title="Pause updates"
+              >
+                <svg
+                  class="button-icon"
+                  width="16"
+                  height="16"
+                  viewBox="0 0 24 24"
+                  fill="currentColor"
+                  aria-hidden="true"
+                  focusable="false"
+                >
                   <path d="M6 4h4v16H6z M14 4h4v16h-4z" />
                 </svg>
                 <span class="button-label">Pause updates</span>
               </button>
-              <button id="refresh" class="primary" type="button" aria-label="Refresh" title="Refresh">
+              <button
+                id="refresh"
+                class="primary"
+                type="button"
+                aria-label="Refresh"
+                title="Refresh"
+              >
                 <span class="button-icon" aria-hidden="true">↻</span>
                 <span class="button-label">Refresh</span>
               </button>

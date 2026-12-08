@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="196" height="56" viewBox="0 0 196 56" role="img" aria-labelledby="title">
+  <title id="title">Data Explorer</title>
+  <defs>
+    <linearGradient id="surface" x2="0" y2="1">
+      <stop stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#f1f5f8"/>
+    </linearGradient>
+  </defs>
+  <rect x="4" y="8" width="188" height="44" rx="9" fill="#172333" opacity="0.16"/>
+  <rect x="4" y="4" width="188" height="44" rx="9" fill="url(#surface)" stroke="#bccbd6"/>
+  <path d="M14 5h168" stroke="#ffffff" opacity="0.35"/>
+  <path d="M1 2h16v14H1zM1 7h16M6 7v9" transform="translate(20 17)" fill="none" stroke="#087f70" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="48" y="31" fill="#172333" font-family="Arial, Helvetica, sans-serif" font-size="15" font-weight="600">Data Explorer</text>
+  <path d="M 161 20 h 10 v 10 m 0 -10 l -11 11" fill="none" stroke="#172333" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
