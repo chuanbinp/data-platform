@@ -505,3 +505,76 @@ def test_grid_map_hour_selection(analytics_db, metric, table):
             ).status_code
             == 422
         )
+
+
+@pytest.mark.integration
+def test_default_views_warm_without_visitors_and_refresh_after_notification(
+    analytics_db, monkeypatch
+):
+    from queue import Queue
+
+    from fastapi import FastAPI
+
+    from data_platform.dashboard import analytics
+    from data_platform.dashboard.app import encode
+    from data_platform.dashboard.warmup import CacheWarmer
+
+    original, now, gold = analytics_db
+    completed = Queue()
+
+    class ObservedWarmer(CacheWarmer):
+        def warm(self):
+            super().warm()
+            completed.put(1)
+
+    def make_warmer(**kwargs):
+        return ObservedWarmer(**kwargs, debounce=0)
+
+    monkeypatch.setenv("ANALYTICS_WARM_CACHE", "true")
+    monkeypatch.setattr(analytics, "CacheWarmer", make_warmer)
+    isolated = FastAPI()
+    isolated.state.pool = original.app.state.pool
+    isolated.include_router(analytics.make_router(encode))
+    params = {"start": (now - timedelta(days=7)).isoformat(), "end": now.isoformat()}
+    paths = [
+        "overview",
+        "energy",
+        "research/snapshot",
+        "grid/overview",
+        "grid/detail",
+        "weather",
+        "research/history",
+    ]
+    with TestClient(isolated) as client:
+        completed.get(timeout=10)  # No HTTP requests have happened yet.
+        for path in paths:
+            request_params = (
+                {**params, "feature": "demand_change_pct"}
+                if path == "research/history"
+                else params
+            )
+            response = client.get("/api/analytics/" + path, params=request_params)
+            assert response.status_code == 200, response.text
+            assert response.headers["X-Analytics-Cache"] == "hit", path
+        first = client.get("/api/analytics/energy", params=params).json()
+        custom_params = {**params, "start": (now - timedelta(hours=24)).isoformat()}
+        custom = client.get("/api/analytics/energy", params=custom_params)
+        assert custom.headers["X-Analytics-Cache"] == "miss"
+        assert custom.json()["latest"]["label_real_time_usd_per_mwh"] == "50"
+        repeat = client.get("/api/analytics/energy", params=custom_params)
+        assert repeat.headers["X-Analytics-Cache"] == "hit"
+        with psycopg.connect(os.environ["TEST_DATABASE_URL"]) as writer:
+            writer.execute(
+                sql.SQL(
+                    "UPDATE {} SET label_real_time_usd_per_mwh=75 WHERE label_real_time_usd_per_mwh=50"
+                ).format(sql.Identifier(gold, "energy_research_features_hourly"))
+            )
+            writer.execute("SELECT pg_notify('analytics_refresh', %s)", (gold,))
+        completed.get(timeout=10)
+        refreshed = client.get("/api/analytics/energy", params=params)
+        assert refreshed.headers["X-Analytics-Cache"] == "hit"
+        assert refreshed.json()["fetched_at"] != first["fetched_at"]
+        assert refreshed.json()["latest"]["label_real_time_usd_per_mwh"] == "75"
+        custom = client.get("/api/analytics/energy", params=custom_params)
+        assert custom.headers["X-Analytics-Cache"] == "miss"
+        assert custom.json()["latest"]["label_real_time_usd_per_mwh"] == "75"

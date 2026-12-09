@@ -2,19 +2,22 @@
 
 import json
 import logging
+import os
+from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
+from functools import partial
 from pathlib import Path
-from threading import Lock
-from time import monotonic
 from typing import Literal
 
 import psycopg
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
 from psycopg import sql
+from starlette.concurrency import run_in_threadpool
 
 from data_platform.dashboard import schemas
+from data_platform.dashboard.cache import ResponseCache
 from data_platform.dashboard.features import FEATURE_BY_NAME, FEATURES, FUELS, WEATHER
 from data_platform.dashboard.research_signals import (
     SIGNAL_BY_NAME,
@@ -24,6 +27,7 @@ from data_platform.dashboard.research_signals import (
     with_comparison_lag,
     with_observation_lag,
 )
+from data_platform.dashboard.warmup import CacheWarmer
 
 logger = logging.getLogger(__name__)
 STATIC = Path(__file__).with_name("static") / "analytics"
@@ -369,31 +373,46 @@ def snapshot_errors(row):
 
 
 def make_router(encode):
-    router = APIRouter(prefix="/api/analytics")
-    cache = {}
-    lock = Lock()
+    cache = ResponseCache()
+
+    @asynccontextmanager
+    async def lifespan(app):
+        warmer = None
+        if os.getenv("ANALYTICS_WARM_CACHE", "false").lower() == "true":
+            warmer = CacheWarmer(
+                connect=lambda: psycopg.connect(
+                    **app.state.pool.kwargs, autocommit=True
+                ),
+                schema=schemas()[-1],
+                jobs=lambda: warm_jobs(app),
+                invalidate=cache.invalidate,
+            )
+            warmer.start()
+        try:
+            yield
+        finally:
+            if warmer is not None:
+                await run_in_threadpool(warmer.close)
+            cache.invalidate()
+
+    router = APIRouter(prefix="/api/analytics", lifespan=lifespan)
 
     def cached(request, key, build):
         # Include pool and configured schema so tests and reconfiguration cannot leak snapshots.
-        key = (id(request.app.state.pool), schemas()[-1], *key)
-        now = monotonic()
-        with lock:
-            entry = cache.get(key)
-            if entry and now - entry[0] < 60:
-                return JSONResponse(entry[1])
-        with request.app.state.pool.connection() as connection:
-            with connection.transaction():
-                connection.execute(
-                    "SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY"
-                )
-                payload = build(connection)
-        payload["fetched_at"] = datetime.now(timezone.utc).isoformat()
-        payload = encode(payload)
-        with lock:
-            if len(cache) >= 128:
-                cache.clear()
-            cache[key] = (now, payload)
-        return JSONResponse(payload)
+        pool = request.app.state.pool
+        key = (id(pool), schemas()[-1], *key)
+
+        def render():
+            with pool.connection() as connection:
+                with connection.transaction():
+                    connection.execute(
+                        "SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY"
+                    )
+                    payload = build(connection)
+            payload["fetched_at"] = datetime.now(timezone.utc).isoformat()
+            return JSONResponse(encode(payload)).body
+
+        return cache.get(key, render)
 
     @router.get("/overview")
     def overview(request: Request, window: Window = Depends()):
@@ -711,5 +730,37 @@ def make_router(encode):
             ("weather", window.start, window.end),
             lambda connection: weather_data(connection, window),
         )
+
+    def warm_jobs(app):
+        # Match the browser's default seven-day, whole-UTC-hour window exactly.
+        # Construct a new window each run: it must not retain startup's date range.
+        end = datetime.now(timezone.utc).replace(minute=0, second=0, microsecond=0)
+        window = Window(start=end - timedelta(days=7), end=end)
+        request = Request({"type": "http", "app": app})
+        return [
+            ("overview", partial(overview, request, window)),
+            ("energy", partial(energy, request, window)),
+            ("snapshot", partial(snapshot, request, delivery_hour=None)),
+            (
+                "history",
+                partial(
+                    history,
+                    request,
+                    feature=SIGNALS[0]["name"],
+                    comparison_lag=2,
+                    observation_lag=1,
+                    window=window,
+                ),
+            ),
+            (
+                "grid",
+                partial(grid, request, metric="demand", hours_ago=0, window=window),
+            ),
+            (
+                "grid-detail",
+                partial(grid_detail, request, respondent=["NYIS"], window=window),
+            ),
+            ("weather", partial(weather, request, window)),
+        ]
 
     return router

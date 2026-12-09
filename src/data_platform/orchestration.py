@@ -3,10 +3,12 @@
 from airflow.providers.standard.operators.bash import BashOperator
 
 
-def dbt_build(task_id, select, exclude=None):
+def dbt_build(task_id, select, exclude=None, *, notify_analytics=False):
     command = f"/opt/data-platform/.venv/bin/dbt --no-use-colors build --select {select}"
     if exclude:
         command += f" --exclude {exclude}"
+    if notify_analytics:
+        command += "\npython -m data_platform.analytics_refresh"
     return BashOperator(
         task_id=task_id,
         bash_command=f"""
