@@ -40,6 +40,8 @@ class TestNWSDag(unittest.TestCase):
             self.assertIn(f"--select +{model}", silver.bash_command)
             self.assertNotIn(f"--select +{model}+", silver.bash_command)
             self.assertIn(f"--select {model}+ --exclude {model} tag:research", gold.bash_command)
+            self.assertIn("python -m data_platform.analytics_refresh", gold.bash_command)
+            self.assertNotIn("analytics_refresh", silver.bash_command)
             for task in (silver, gold):
                 self.assertEqual(task.trigger_rule, "all_success")
                 self.assertIn("{{ task.task_id }}", task.env["DBT_TARGET_PATH"])
@@ -107,6 +109,8 @@ class TestEIA930Dag(unittest.TestCase):
             self.assertIn(f"--select +{model}", silver.bash_command)
             self.assertNotIn(f"--select +{model}+", silver.bash_command)
             self.assertIn(f"--select {model}+ --exclude {model} tag:research", gold.bash_command)
+            self.assertIn("python -m data_platform.analytics_refresh", gold.bash_command)
+            self.assertNotIn("analytics_refresh", silver.bash_command)
         self.assertFalse(self.dag.catchup)
         self.assertEqual(self.dag.max_active_runs, 1)
 
@@ -122,11 +126,21 @@ class TestEIA930Dag(unittest.TestCase):
             for layer in ("silver", "gold"):
                 task = self.dag.get_task(f"{layer}_{name}")
                 for command, expected_code in (("true", 0), ("false", 1)):
-                    script = task.bash_command.replace("/opt/data-platform/.venv/bin/dbt", command)
-                    result = subprocess.run(["bash", "-c", script], capture_output=True, text=True)
+                    script = task.bash_command.replace(
+                        "/opt/data-platform/.venv/bin/dbt", command
+                    ).replace(
+                        "python -m data_platform.analytics_refresh", "echo notifying-analytics"
+                    )
+                    result = subprocess.run(
+                        ["bash", "-c", script], capture_output=True, text=True
+                    )
+                    succeeded = expected_code == 0
                     self.assertEqual(result.returncode, expected_code)
                     self.assertIn("Starting dbt build:", result.stdout)
-                    self.assertEqual("Completed dbt build:" in result.stdout, expected_code == 0)
+                    self.assertEqual("Completed dbt build:" in result.stdout, succeeded)
+                    self.assertEqual(
+                        "notifying-analytics" in result.stdout, layer == "gold" and succeeded
+                    )
 
     def test_manual_window_and_stable_run_id(self):
         kwargs = self.call_task("2026-11-01T00:00:00Z", "2026-11-02T00:00:00Z", ["NYIS"])
@@ -160,6 +174,7 @@ class TestNYISODag(unittest.TestCase):
         refresh = dag.get_task("refresh_research_snapshot")
         self.assertEqual(refresh.upstream_task_ids, {"gold_nyiso_prices"})
         self.assertIn("--select energy_research_features_hourly", refresh.bash_command)
+        self.assertIn("python -m data_platform.analytics_refresh", refresh.bash_command)
         for market in ("day_ahead", "real_time"):
             self.assertEqual(
                 dag.get_task(f"silver_nyiso_{market}").upstream_task_ids,

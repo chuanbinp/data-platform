@@ -4,8 +4,8 @@ Understand NYC electricity prices in the context of US power demand and New York
 weather. Start with the latest market picture, explore changes, and inspect the
 data behind each research signal.
 
-[Open the dashboard locally](http://localhost:8080/) after starting the platform.
-Screenshots below show collected data from a local run; values change as sources update.
+[Open the live dashboard](https://dataplatform.chuanbinphoe.site/).
+Screenshots below show the deployed dashboard; values change as sources update.
 
 ## Read the market at a glance
 

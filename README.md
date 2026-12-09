@@ -31,7 +31,7 @@ Deployed at: [https://dataplatform.chuanbinphoe.site/](https://dataplatform.chua
   <img src="docs/screenshots/analytics-overview.png" width="1200" alt="Energy overview with NYC prices, 24-hour metric trends, regional grid demand, New York weather and forecast changes.">
 </a>
 
-*Local dashboard screenshots use collected data. Values change as sources update.*
+*Dashboard screenshots are from the deployed application. Values change as sources update.*
 
 ## Contents
 
