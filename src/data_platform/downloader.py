@@ -15,7 +15,7 @@ from types import TracebackType
 import httpx
 
 logger = logging.getLogger(__name__)
-USER_AGENT = "data-platform"
+USER_AGENT = "data-platform/1.0 (+https://chuanbinphoe.site)"
 
 QueryValue = str | int | float | bool | None
 QueryParams = dict[str, QueryValue | Sequence[QueryValue]]
